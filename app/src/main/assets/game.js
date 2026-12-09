@@ -82029,7 +82029,7 @@ const DANCE = { club: 0, manos: 1, gogo: 2, robot: 3, shuffle: 4, latino: 5, dj:
 const PEOPLE_VERT_HEAD = `
 attribute vec3 iShirt; attribute vec3 iPants; attribute vec3 iSkin; attribute vec3 iHair; attribute vec4 iMisc;
 attribute float aPart; attribute float aSlot;
-uniform float uTime; uniform float uBeat[16]; uniform float uEnergy[16]; uniform float uDrop[16];
+uniform float uTime; uniform vec3 uCam; uniform float uBeat[16]; uniform float uEnergy[16]; uniform float uDrop[16];
 varying vec3 vCol; varying float vGlow;
 mat3 rX(float a){ float c=cos(a), s=sin(a); return mat3(1.,0.,0., 0.,c,s, 0.,-s,c); }
 mat3 rY(float a){ float c=cos(a), s=sin(a); return mat3(c,0.,-s, 0.,1.,0., s,0.,c); }
@@ -82108,6 +82108,8 @@ void animate(vec3 p, vec3 n){
     q.y = q.y * (1.0 - dip/0.92);
   }
   q.y += jump;
+  vec3 io = (instanceMatrix * vec4(0.0,0.0,0.0,1.0)).xyz;
+  if (length(io.xz - uCam.xz) < 0.9 && abs(io.y + 1.6 - uCam.y) < 1.5) q *= 0.0;
   animP = q; animN = m;
   vCol = aSlot < 0.5 ? iShirt : aSlot < 1.5 ? iPants : aSlot < 2.5 ? iSkin : aSlot < 3.5 ? iHair : vec3(0.06);
   vGlow = iMisc.w * (aSlot < 1.5 ? 1.0 : 0.0) * (0.6 + 0.4*bb);
@@ -82124,7 +82126,7 @@ const People = {
     geo.setAttribute('iSkin', new THREE.InstancedBufferAttribute(this.aSkin, 3)); geo.setAttribute('iHair', new THREE.InstancedBufferAttribute(this.aHair, 3));
     geo.setAttribute('iMisc', new THREE.InstancedBufferAttribute(this.aMisc, 4));
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.0 });
-    this.uniforms = { uTime: { value: 0 }, uBeat: { value: new Array(16).fill(0) }, uEnergy: { value: new Array(16).fill(0.7) }, uDrop: { value: new Array(16).fill(0) } };
+    this.uniforms = { uTime: { value: 0 }, uCam: { value: new V3(0, -99, 0) }, uBeat: { value: new Array(16).fill(0) }, uEnergy: { value: new Array(16).fill(0.7) }, uDrop: { value: new Array(16).fill(0) } };
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.uniforms);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + PEOPLE_VERT_HEAD)
@@ -82206,6 +82208,7 @@ const People = {
   },
   update(dt) {
     this.uniforms.uTime.value = World.t;
+    if (Cam.mode === 'cliente') this.uniforms.uCam.value.copy(World.camera.position); else this.uniforms.uCam.value.set(0, -99, 0);
     if (this.dirty) { this.mesh.instanceMatrix.needsUpdate = true; this.dirty = false; }
     if (this.dirtyAttr) { this.mesh.geometry.attributes.iMisc.needsUpdate = true; this.dirtyAttr = false; }
   }
@@ -83335,7 +83338,7 @@ const Club = {
     for (const a of this.data.areas) if (a !== ignore && r.x < a.x + a.w - 0.01 && r.x + r.w > a.x + 0.01 && r.z < a.z + a.d - 0.01 && r.z + r.d > a.z + 0.01) return false;
     return true;
   },
-  addArea(r, opts) {
+  addArea(r, opts) { App.pushUndo();
     const n = this.data.areas.length + 1;
     const a = Object.assign({ id: this.newId(), name: 'Sala ' + n }, AREA_DEF, { x: r.x, z: r.z, w: r.w, d: r.d }, opts || {});
     if (a.type === 'exterior' && !opts) Object.assign(a, { floor: 'tarima', style: 'chill', pal: 'ibiza', name: 'Terraza ' + n, haze: 0.4 });
@@ -83343,7 +83346,7 @@ const Club = {
     return a;
   },
   updateArea(a) { this.disposeArea(this.areaObjs.get(a.id)); this.buildArea(a); this.rebuildWalls(); this.refreshAreaItems(a); this.dirtyPeople = true; },
-  removeArea(a) {
+  removeArea(a) { App.pushUndo();
     this.disposeArea(this.areaObjs.get(a.id)); this.areaObjs.delete(a.id);
     this.data.areas.splice(this.data.areas.indexOf(a), 1);
     this.rebuildWalls();
@@ -83525,7 +83528,7 @@ const Club = {
     o.R.g.traverse(m => { if (m.geometry && !Object.values(HEAD_GEO).includes(m.geometry) && m.geometry !== BEAM_GEO && m.geometry !== SPOT_GEO) m.geometry.dispose(); if (m.material && m.material.isMeshBasicMaterial && m.material.map == null) m.material.dispose(); });
   },
   rebuildItem(it) { this.disposeItem(this.items.get(it.id)); this.items.delete(it.id); const o = this.buildItem(it); this.dirtyPeople = true; if (ITEMS[it.type].door) this.rebuildWalls(); return o; },
-  addItem(type, x, z, rot, p) {
+  addItem(type, x, z, rot, p) { App.pushUndo();
     const it = { id: this.newId(), type, x, z, rot: rot || 0, p: Object.assign({}, p || {}) };
     this.data.items.push(it); const o = this.buildItem(it); this.dirtyPeople = true;
     if (ITEMS[type].door) this.rebuildWalls();
@@ -83533,7 +83536,7 @@ const Club = {
     if (o && o.R.top != null) for (const q of this.data.items) if (q !== it && this.inFootprint(it, q.x, q.z, 0)) this.rebuildItem(q);
     return it;
   },
-  removeItem(it) {
+  removeItem(it) { App.pushUndo();
     const o = this.items.get(it.id); this.disposeItem(o); this.items.delete(it.id);
     this.data.items.splice(this.data.items.indexOf(it), 1); this.dirtyPeople = true;
     if (ITEMS[it.type].door) this.rebuildWalls();
@@ -83631,7 +83634,7 @@ const Club = {
 /* ---------- Partidas guardadas ---------- */
 const Saves = {
   MAX: 12,
-  list() { return Store.get('slots', []); },
+  list() { return Store.get('slots', []).sort((a, b) => b.date - a.date); },
   save(slot, data, thumb) {
     const L = this.list(); const st = Club.stats();
     const meta = { id: slot, name: data.name, date: Date.now(), thumb: thumb || '', areas: st.areas, items: st.items, cap: st.cap, score: st.score };
@@ -83712,7 +83715,7 @@ const Show = {
       _col.set(palColor(S.pal, Math.floor(S.beat / (S.sec === 'drop' ? 1 : 4))));
       let I = (inter ? 30 : 18) * (0.45 + 0.55 * pulse * S.energy) * S.master * Math.sqrt(Math.max(a.w, a.d) / 20);
       if (S.uv > 0) { _col.lerp(_col2.setRGB(0.5, 0.1, 1), Math.min(0.8, S.uv * 0.4)); I *= 1.2; }
-      if (S.strobe > 0) { _col.setRGB(1, 1, 1); I += 400; }
+      if (S.strobe > 0) { _col.setRGB(1, 1, 1); I += 180; }
       if (S.blind > 0) { _col.lerp(_col2.setRGB(1, 0.6, 0.3), 0.7); I += 160 * S.blind; }
       if (S.fire > 0) { _col.lerp(_col2.setRGB(1, 0.45, 0.1), 0.6 * Math.min(1, S.fire)); I += 120 * S.fire * (0.7 + Math.random() * 0.3); }
       if (!this.party) { _col.lerp(_col2.setRGB(1, 0.9, 0.8), 0.45); I = I * 1.8 + 25 * Math.sqrt(Math.max(a.w, a.d) / 20); }
@@ -83824,11 +83827,13 @@ const UI = {
     const nm = el('div', 'chip p', '', top); nm.style.cssText += 'display:flex;flex-direction:column;justify-content:center;min-height:40px;cursor:pointer';
     this.nameEl = el('div', null, '', nm); this.nameEl.id = 'name'; this.statsEl = el('div', null, '', nm); this.statsEl.id = 'now';
     nm.onclick = () => this.renameClub();
+    this.undoBtn = this.btn(top, '↶', () => App.undo(), 'ic'); this.undoBtn.title = 'Deshacer'; this.undoBtn.style.opacity = 0.4;
     el('div', 'sp', null, top);
     const nowc = el('div', 'chip p', '', top); nowc.style.cssText += 'display:flex;flex-direction:column;justify-content:center;min-height:40px'; this.nowEl = el('div', null, '', nowc); this.nowEl.id = 'now'; this.secEl = el('div', null, '', nowc); this.secEl.id = 'now';
     this.partyBtn = this.btn(top, '▶ FIESTA', () => { Show.setParty(!Show.party); this.refreshTop(); });
     this.camBtn = this.btn(top, '🎥', () => App.cycleCam(), 'ic');
     this.timeBtn = this.btn(top, '🌙', () => App.cycleTime(), 'ic');
+    this.photoBtn = this.btn(top, '📷', () => this.photoMode(true), 'ic');
     this.roofBtn = this.btn(top, '🏠', () => { Club.showRoofs = !Club.showRoofs; this.roofBtn.classList.toggle('on', Club.showRoofs); this.toast(Club.showRoofs ? 'Tejados visibles' : 'Tejados ocultos'); }, 'ic');
     // efectos
     const fx = this.fxEl = el('div', null, null, hud); fx.id = 'fxcol';
@@ -83964,6 +83969,11 @@ const UI = {
     }
   },
   renameClub() { this.prompt('Nombre de la discoteca', Club.data.name, (v) => { if (!v) return; Club.data.name = v; clubNameTex(); for (const it of Club.data.items) if (it.type === 'sign') Club.rebuildItem(it); this.refreshTop(); }); },
+  photoMode(on) {
+    this.hud.style.display = on ? 'none' : 'block';
+    if (on) { App.deselect(); App.cancelTool(); this.toast('📷 Modo foto · toca la pantalla para volver', 2500); const back = () => { window.removeEventListener('pointerup', back, true); setTimeout(() => this.photoMode(false), 50); }; setTimeout(() => window.addEventListener('pointerup', back, true), 300); }
+    else this.refreshTop();
+  },
   refreshTop() {
     if (!Club.data) return;
     this.nameEl.textContent = Club.data.name;
@@ -84053,27 +84063,30 @@ const UI = {
   closeInsp() { this.insp.style.display = 'none'; this.inspOpen = false; this.refreshTop(); },
   inspectItem(it) {
     const d = ITEMS[it.type];
-    let tmr = 0;
+    let tmr = 0; const prev = JSON.parse(JSON.stringify(it.p));
     this.openInsp(d.name, d.icon, (bd) => {
       if (!d.params.length) el('p', null, 'Este objeto no tiene ajustes.', bd).style.color = 'var(--mu)';
+      let pushed = false;
       this.form(bd, it.p, d.params, (k) => {
+        if (!pushed) { pushed = true; const v = it.p[k]; it.p[k] = prev[k]; App.pushUndo(); it.p[k] = v; }
         const live = LIVE_KEYS.has(k) || (k === 'color' && !COLOR_REBUILD.has(it.type)) || (k === 'color' && ['par', 'mh_beam'].includes(it.type));
         if (live && !(k === 'color' && COLOR_REBUILD.has(it.type))) return;
         clearTimeout(tmr); tmr = setTimeout(() => { Club.rebuildItem(it); App.markSel(); }, 220);
       });
     }, (ft) => {
       this.btn(ft, '✥ Mover', () => { App.startMove(it); }, 'sm');
-      this.btn(ft, '⟳', () => { it.rot = ((it.rot || 0) + Math.PI / 4) % TAU; Club.rebuildItem(it); App.markSel(); }, 'sm');
+      this.btn(ft, '⟳', () => { App.pushUndo(); it.rot = ((it.rot || 0) + Math.PI / 4) % TAU; Club.rebuildItem(it); App.markSel(); }, 'sm');
       this.btn(ft, '⧉ Duplicar', () => { const [w] = Club.footprint(it); const n = Club.addItem(it.type, it.x + Math.max(1, w) * Math.cos(it.rot || 0), it.z - Math.max(1, w) * Math.sin(it.rot || 0), it.rot, JSON.parse(JSON.stringify(it.p))); App.select(n); }, 'sm');
-      this.btn(ft, '⇉ A todos', () => { const a = Club.areaAt(it.x, it.z); let n = 0; for (const q of Club.data.items) if (q !== it && q.type === it.type && Club.areaAt(q.x, q.z) === a) { q.p = JSON.parse(JSON.stringify(it.p)); Club.rebuildItem(q); n++; } this.toast(n ? `Ajustes copiados a ${n} ${d.name.toLowerCase()}${n > 1 ? 's' : ''}` : 'No hay más iguales en esta sala'); }, 'sm');
+      this.btn(ft, '⇉ A todos', () => { App.pushUndo(); const a = Club.areaAt(it.x, it.z); let n = 0; for (const q of Club.data.items) if (q !== it && q.type === it.type && Club.areaAt(q.x, q.z) === a) { q.p = JSON.parse(JSON.stringify(it.p)); Club.rebuildItem(q); n++; } this.toast(n ? `Ajustes copiados a ${n} ${d.name.toLowerCase()}${n > 1 ? 's' : ''}` : 'No hay más iguales en esta sala'); }, 'sm');
       this.btn(ft, '🗑', () => { Club.removeItem(it); App.deselect(); this.refreshTop(); }, 'sm red');
     });
   },
   inspectArea(a) {
-    let tmr = 0;
+    let tmr = 0, pushed = false; const prev = JSON.parse(JSON.stringify(a));
     this.openInsp(a.name, a.type === 'interior' ? '🏛️' : '🌴', (bd) => {
       el('p', null, `${a.w} × ${a.d} m · ${a.w * a.d} m² · aforo máx. ${Math.round(a.w * a.d * 1.2)}`, bd).style.cssText = 'color:var(--mu);margin:0 0 4px;font-size:12px';
       this.form(bd, a, AREA_PARAMS, (k) => {
+        if (!pushed) { pushed = true; const cur = Object.assign({}, a); Object.assign(a, prev); App.pushUndo(); Object.assign(a, cur); }
         if (['style', 'pal', 'haze'].includes(k)) { if (k === 'style') this.toast('🎵 ' + STYLES[a.style].name); return; }
         if (k === 'type') { if (a.type === 'exterior' && ['madera', 'marmol', 'moqueta', 'led', 'cristal'].includes(a.floor)) a.floor = 'tarima'; }
         clearTimeout(tmr); tmr = setTimeout(() => { Club.updateArea(a); App.markSel(); this.inspHeader(a.name); }, 250);
@@ -84201,9 +84214,17 @@ const App = {
     // rejilla de la parcela en modo construcción
     this.grid = new THREE.GridHelper(400, 400, 0x5a3a8a, 0x2a1a44); this.grid.position.y = 0.02; this.grid.material.transparent = true; this.grid.material.opacity = 0.35; this.grid.material.depthWrite = false; s.add(this.grid); this.grid.visible = false;
   },
+  /* ---------- deshacer ---------- */
+  undoStack: [],
+  pushUndo() { if (!this.playing || !Club.data || this._noUndo) return; this.undoStack.push(JSON.stringify(Club.serialize())); if (this.undoStack.length > 25) this.undoStack.shift(); UI.undoBtn.style.opacity = 1; },
+  undo() {
+    const s = this.undoStack.pop(); if (!s) return UI.toast('Nada que deshacer');
+    this.cancelTool(); this.deselect(); Club.load(JSON.parse(s)); UI.refreshTop(); UI.toast('↶ Deshecho');
+    UI.undoBtn.style.opacity = this.undoStack.length ? 1 : 0.4;
+  },
   /* ---------- partida ---------- */
   startGame(data, slot) {
-    this.slot = slot; Club.load(data); this.playing = true;
+    this.slot = slot; Club.load(data); this.playing = true; this.undoStack = []; UI.undoBtn.style.opacity = 0.4;
     Show.party = false; Sound.setPlaying(false);
     Cam.mode = 'libre'; const L = data.lot; Cam.goal.set(0, 0, 0); Cam.target.set(0, 0, 0); Cam.goalDist = Cam.dist = Math.max(L.w, L.d) * 0.85; Cam.goalPhi = Cam.phi = 0.8; Cam.goalTheta = Cam.theta = 1.1;
     UI.hideMenu(); this.cancelTool(); this.deselect();
@@ -84343,7 +84364,7 @@ const App = {
       if (g.placing) { const gp = this.ground(p.x, p.y); if (gp) this.updateGhost(gp); return; }
       if ((g.moveItem || g.dragSel) && g.moved > 6) {
         const it = g.moveItem || g.dragSel, gp = this.ground(p.x, p.y);
-        if (gp) { const [x, z] = this.snapXZ(gp); if (this.inLot(x, z) && (x !== it.x || z !== it.z)) { Club.moveItem(it, x, z); this.markSel(); } }
+        if (gp) { const [x, z] = this.snapXZ(gp); if (this.inLot(x, z) && (x !== it.x || z !== it.z)) { if (!g.undone) { this.pushUndo(); g.undone = true; } Club.moveItem(it, x, z); this.markSel(); } }
         return;
       }
       if (g.btn === 2 || e.shiftKey) { Cam.goalTheta += dx * 0.006; Cam.goalPhi = clamp(Cam.goalPhi + dy * 0.005, 0.08, 1.48); return; }
@@ -84362,14 +84383,14 @@ const App = {
       const p = g.last;
       if (g.areaStart) {
         if (g.rect) {
-          if (this.areaEdit) { const a = this.areaEdit; Object.assign(a, g.rect); Club.updateArea(a); this.cancelTool(); this.selectArea(a); UI.toast('↔ Sala redimensionada'); }
+          if (this.areaEdit) { const a = this.areaEdit; this.pushUndo(); Object.assign(a, g.rect); Club.updateArea(a); this.cancelTool(); this.selectArea(a); UI.toast('↔ Sala redimensionada'); }
           else { const a = Club.addArea(g.rect, null); if (this.areaType === 'exterior') { Object.assign(a, { type: 'exterior', floor: 'tarima', style: 'chill', pal: 'ibiza', name: 'Terraza ' + Club.data.areas.length, haze: 0.4 }); Club.updateArea(a); } this.cancelTool(); this.selectArea(a); UI.toast('✅ ' + esc(a.name) + ' creada · elige su música y su estilo'); }
           UI.refreshTop();
         } else { this.rect.visible = this.rectLine.visible = false; }
       } else if (g.placing) {
         const gp = this.ground(p.x, p.y); if (gp) { const ok = this.updateGhost(gp); if (ok) { const [x, z] = this.snapXZ(gp); const it = Club.addItem(this.placeType, x, z, this.placeRot); Sound.pop(); vibrate(20); this.lastPlaced = it; UI.refreshTop(); } else UI.toast('Fuera de la parcela'); }
       } else if (g.moveItem && tap) {
-        const gp = this.ground(p.x, p.y); if (gp) { const [x, z] = this.snapXZ(gp); if (this.inLot(x, z)) Club.moveItem(g.moveItem, x, z); }
+        const gp = this.ground(p.x, p.y); if (gp) { const [x, z] = this.snapXZ(gp); if (this.inLot(x, z)) { this.pushUndo(); Club.moveItem(g.moveItem, x, z); } }
       } else if (this.mode === 'select' && tap && Cam.mode === 'libre') {
         const v = new THREE.Vector2(); const r = cv.getBoundingClientRect(); v.set((p.x - r.left) / r.width * 2 - 1, -(p.y - r.top) / r.height * 2 + 1);
         this.ray = this.ray || new THREE.Raycaster(); this.ray.setFromCamera(v, World.camera);

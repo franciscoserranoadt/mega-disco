@@ -66,7 +66,7 @@ const Show = {
       _col.set(palColor(S.pal, Math.floor(S.beat / (S.sec === 'drop' ? 1 : 4))));
       let I = (inter ? 30 : 18) * (0.45 + 0.55 * pulse * S.energy) * S.master * Math.sqrt(Math.max(a.w, a.d) / 20);
       if (S.uv > 0) { _col.lerp(_col2.setRGB(0.5, 0.1, 1), Math.min(0.8, S.uv * 0.4)); I *= 1.2; }
-      if (S.strobe > 0) { _col.setRGB(1, 1, 1); I += 400; }
+      if (S.strobe > 0) { _col.setRGB(1, 1, 1); I += 180; }
       if (S.blind > 0) { _col.lerp(_col2.setRGB(1, 0.6, 0.3), 0.7); I += 160 * S.blind; }
       if (S.fire > 0) { _col.lerp(_col2.setRGB(1, 0.45, 0.1), 0.6 * Math.min(1, S.fire)); I += 120 * S.fire * (0.7 + Math.random() * 0.3); }
       if (!this.party) { _col.lerp(_col2.setRGB(1, 0.9, 0.8), 0.45); I = I * 1.8 + 25 * Math.sqrt(Math.max(a.w, a.d) / 20); }

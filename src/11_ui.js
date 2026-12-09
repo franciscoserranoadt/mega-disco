@@ -82,11 +82,13 @@ const UI = {
     const nm = el('div', 'chip p', '', top); nm.style.cssText += 'display:flex;flex-direction:column;justify-content:center;min-height:40px;cursor:pointer';
     this.nameEl = el('div', null, '', nm); this.nameEl.id = 'name'; this.statsEl = el('div', null, '', nm); this.statsEl.id = 'now';
     nm.onclick = () => this.renameClub();
+    this.undoBtn = this.btn(top, '↶', () => App.undo(), 'ic'); this.undoBtn.title = 'Deshacer'; this.undoBtn.style.opacity = 0.4;
     el('div', 'sp', null, top);
     const nowc = el('div', 'chip p', '', top); nowc.style.cssText += 'display:flex;flex-direction:column;justify-content:center;min-height:40px'; this.nowEl = el('div', null, '', nowc); this.nowEl.id = 'now'; this.secEl = el('div', null, '', nowc); this.secEl.id = 'now';
     this.partyBtn = this.btn(top, '▶ FIESTA', () => { Show.setParty(!Show.party); this.refreshTop(); });
     this.camBtn = this.btn(top, '🎥', () => App.cycleCam(), 'ic');
     this.timeBtn = this.btn(top, '🌙', () => App.cycleTime(), 'ic');
+    this.photoBtn = this.btn(top, '📷', () => this.photoMode(true), 'ic');
     this.roofBtn = this.btn(top, '🏠', () => { Club.showRoofs = !Club.showRoofs; this.roofBtn.classList.toggle('on', Club.showRoofs); this.toast(Club.showRoofs ? 'Tejados visibles' : 'Tejados ocultos'); }, 'ic');
     // efectos
     const fx = this.fxEl = el('div', null, null, hud); fx.id = 'fxcol';
@@ -222,6 +224,11 @@ const UI = {
     }
   },
   renameClub() { this.prompt('Nombre de la discoteca', Club.data.name, (v) => { if (!v) return; Club.data.name = v; clubNameTex(); for (const it of Club.data.items) if (it.type === 'sign') Club.rebuildItem(it); this.refreshTop(); }); },
+  photoMode(on) {
+    this.hud.style.display = on ? 'none' : 'block';
+    if (on) { App.deselect(); App.cancelTool(); this.toast('📷 Modo foto · toca la pantalla para volver', 2500); const back = () => { window.removeEventListener('pointerup', back, true); setTimeout(() => this.photoMode(false), 50); }; setTimeout(() => window.addEventListener('pointerup', back, true), 300); }
+    else this.refreshTop();
+  },
   refreshTop() {
     if (!Club.data) return;
     this.nameEl.textContent = Club.data.name;
@@ -311,27 +318,30 @@ const UI = {
   closeInsp() { this.insp.style.display = 'none'; this.inspOpen = false; this.refreshTop(); },
   inspectItem(it) {
     const d = ITEMS[it.type];
-    let tmr = 0;
+    let tmr = 0; const prev = JSON.parse(JSON.stringify(it.p));
     this.openInsp(d.name, d.icon, (bd) => {
       if (!d.params.length) el('p', null, 'Este objeto no tiene ajustes.', bd).style.color = 'var(--mu)';
+      let pushed = false;
       this.form(bd, it.p, d.params, (k) => {
+        if (!pushed) { pushed = true; const v = it.p[k]; it.p[k] = prev[k]; App.pushUndo(); it.p[k] = v; }
         const live = LIVE_KEYS.has(k) || (k === 'color' && !COLOR_REBUILD.has(it.type)) || (k === 'color' && ['par', 'mh_beam'].includes(it.type));
         if (live && !(k === 'color' && COLOR_REBUILD.has(it.type))) return;
         clearTimeout(tmr); tmr = setTimeout(() => { Club.rebuildItem(it); App.markSel(); }, 220);
       });
     }, (ft) => {
       this.btn(ft, '✥ Mover', () => { App.startMove(it); }, 'sm');
-      this.btn(ft, '⟳', () => { it.rot = ((it.rot || 0) + Math.PI / 4) % TAU; Club.rebuildItem(it); App.markSel(); }, 'sm');
+      this.btn(ft, '⟳', () => { App.pushUndo(); it.rot = ((it.rot || 0) + Math.PI / 4) % TAU; Club.rebuildItem(it); App.markSel(); }, 'sm');
       this.btn(ft, '⧉ Duplicar', () => { const [w] = Club.footprint(it); const n = Club.addItem(it.type, it.x + Math.max(1, w) * Math.cos(it.rot || 0), it.z - Math.max(1, w) * Math.sin(it.rot || 0), it.rot, JSON.parse(JSON.stringify(it.p))); App.select(n); }, 'sm');
-      this.btn(ft, '⇉ A todos', () => { const a = Club.areaAt(it.x, it.z); let n = 0; for (const q of Club.data.items) if (q !== it && q.type === it.type && Club.areaAt(q.x, q.z) === a) { q.p = JSON.parse(JSON.stringify(it.p)); Club.rebuildItem(q); n++; } this.toast(n ? `Ajustes copiados a ${n} ${d.name.toLowerCase()}${n > 1 ? 's' : ''}` : 'No hay más iguales en esta sala'); }, 'sm');
+      this.btn(ft, '⇉ A todos', () => { App.pushUndo(); const a = Club.areaAt(it.x, it.z); let n = 0; for (const q of Club.data.items) if (q !== it && q.type === it.type && Club.areaAt(q.x, q.z) === a) { q.p = JSON.parse(JSON.stringify(it.p)); Club.rebuildItem(q); n++; } this.toast(n ? `Ajustes copiados a ${n} ${d.name.toLowerCase()}${n > 1 ? 's' : ''}` : 'No hay más iguales en esta sala'); }, 'sm');
       this.btn(ft, '🗑', () => { Club.removeItem(it); App.deselect(); this.refreshTop(); }, 'sm red');
     });
   },
   inspectArea(a) {
-    let tmr = 0;
+    let tmr = 0, pushed = false; const prev = JSON.parse(JSON.stringify(a));
     this.openInsp(a.name, a.type === 'interior' ? '🏛️' : '🌴', (bd) => {
       el('p', null, `${a.w} × ${a.d} m · ${a.w * a.d} m² · aforo máx. ${Math.round(a.w * a.d * 1.2)}`, bd).style.cssText = 'color:var(--mu);margin:0 0 4px;font-size:12px';
       this.form(bd, a, AREA_PARAMS, (k) => {
+        if (!pushed) { pushed = true; const cur = Object.assign({}, a); Object.assign(a, prev); App.pushUndo(); Object.assign(a, cur); }
         if (['style', 'pal', 'haze'].includes(k)) { if (k === 'style') this.toast('🎵 ' + STYLES[a.style].name); return; }
         if (k === 'type') { if (a.type === 'exterior' && ['madera', 'marmol', 'moqueta', 'led', 'cristal'].includes(a.floor)) a.floor = 'tarima'; }
         clearTimeout(tmr); tmr = setTimeout(() => { Club.updateArea(a); App.markSel(); this.inspHeader(a.name); }, 250);

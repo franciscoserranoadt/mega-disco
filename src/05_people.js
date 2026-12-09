@@ -4,7 +4,7 @@ const DANCE = { club: 0, manos: 1, gogo: 2, robot: 3, shuffle: 4, latino: 5, dj:
 const PEOPLE_VERT_HEAD = `
 attribute vec3 iShirt; attribute vec3 iPants; attribute vec3 iSkin; attribute vec3 iHair; attribute vec4 iMisc;
 attribute float aPart; attribute float aSlot;
-uniform float uTime; uniform float uBeat[16]; uniform float uEnergy[16]; uniform float uDrop[16];
+uniform float uTime; uniform vec3 uCam; uniform float uBeat[16]; uniform float uEnergy[16]; uniform float uDrop[16];
 varying vec3 vCol; varying float vGlow;
 mat3 rX(float a){ float c=cos(a), s=sin(a); return mat3(1.,0.,0., 0.,c,s, 0.,-s,c); }
 mat3 rY(float a){ float c=cos(a), s=sin(a); return mat3(c,0.,-s, 0.,1.,0., s,0.,c); }
@@ -83,6 +83,8 @@ void animate(vec3 p, vec3 n){
     q.y = q.y * (1.0 - dip/0.92);
   }
   q.y += jump;
+  vec3 io = (instanceMatrix * vec4(0.0,0.0,0.0,1.0)).xyz;
+  if (length(io.xz - uCam.xz) < 0.9 && abs(io.y + 1.6 - uCam.y) < 1.5) q *= 0.0;
   animP = q; animN = m;
   vCol = aSlot < 0.5 ? iShirt : aSlot < 1.5 ? iPants : aSlot < 2.5 ? iSkin : aSlot < 3.5 ? iHair : vec3(0.06);
   vGlow = iMisc.w * (aSlot < 1.5 ? 1.0 : 0.0) * (0.6 + 0.4*bb);
@@ -99,7 +101,7 @@ const People = {
     geo.setAttribute('iSkin', new THREE.InstancedBufferAttribute(this.aSkin, 3)); geo.setAttribute('iHair', new THREE.InstancedBufferAttribute(this.aHair, 3));
     geo.setAttribute('iMisc', new THREE.InstancedBufferAttribute(this.aMisc, 4));
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.0 });
-    this.uniforms = { uTime: { value: 0 }, uBeat: { value: new Array(16).fill(0) }, uEnergy: { value: new Array(16).fill(0.7) }, uDrop: { value: new Array(16).fill(0) } };
+    this.uniforms = { uTime: { value: 0 }, uCam: { value: new V3(0, -99, 0) }, uBeat: { value: new Array(16).fill(0) }, uEnergy: { value: new Array(16).fill(0.7) }, uDrop: { value: new Array(16).fill(0) } };
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.uniforms);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + PEOPLE_VERT_HEAD)
@@ -181,6 +183,7 @@ const People = {
   },
   update(dt) {
     this.uniforms.uTime.value = World.t;
+    if (Cam.mode === 'cliente') this.uniforms.uCam.value.copy(World.camera.position); else this.uniforms.uCam.value.set(0, -99, 0);
     if (this.dirty) { this.mesh.instanceMatrix.needsUpdate = true; this.dirty = false; }
     if (this.dirtyAttr) { this.mesh.geometry.attributes.iMisc.needsUpdate = true; this.dirtyAttr = false; }
   }

@@ -104,9 +104,17 @@ const App = {
     // rejilla de la parcela en modo construcción
     this.grid = new THREE.GridHelper(400, 400, 0x5a3a8a, 0x2a1a44); this.grid.position.y = 0.02; this.grid.material.transparent = true; this.grid.material.opacity = 0.35; this.grid.material.depthWrite = false; s.add(this.grid); this.grid.visible = false;
   },
+  /* ---------- deshacer ---------- */
+  undoStack: [],
+  pushUndo() { if (!this.playing || !Club.data || this._noUndo) return; this.undoStack.push(JSON.stringify(Club.serialize())); if (this.undoStack.length > 25) this.undoStack.shift(); UI.undoBtn.style.opacity = 1; },
+  undo() {
+    const s = this.undoStack.pop(); if (!s) return UI.toast('Nada que deshacer');
+    this.cancelTool(); this.deselect(); Club.load(JSON.parse(s)); UI.refreshTop(); UI.toast('↶ Deshecho');
+    UI.undoBtn.style.opacity = this.undoStack.length ? 1 : 0.4;
+  },
   /* ---------- partida ---------- */
   startGame(data, slot) {
-    this.slot = slot; Club.load(data); this.playing = true;
+    this.slot = slot; Club.load(data); this.playing = true; this.undoStack = []; UI.undoBtn.style.opacity = 0.4;
     Show.party = false; Sound.setPlaying(false);
     Cam.mode = 'libre'; const L = data.lot; Cam.goal.set(0, 0, 0); Cam.target.set(0, 0, 0); Cam.goalDist = Cam.dist = Math.max(L.w, L.d) * 0.85; Cam.goalPhi = Cam.phi = 0.8; Cam.goalTheta = Cam.theta = 1.1;
     UI.hideMenu(); this.cancelTool(); this.deselect();
@@ -246,7 +254,7 @@ const App = {
       if (g.placing) { const gp = this.ground(p.x, p.y); if (gp) this.updateGhost(gp); return; }
       if ((g.moveItem || g.dragSel) && g.moved > 6) {
         const it = g.moveItem || g.dragSel, gp = this.ground(p.x, p.y);
-        if (gp) { const [x, z] = this.snapXZ(gp); if (this.inLot(x, z) && (x !== it.x || z !== it.z)) { Club.moveItem(it, x, z); this.markSel(); } }
+        if (gp) { const [x, z] = this.snapXZ(gp); if (this.inLot(x, z) && (x !== it.x || z !== it.z)) { if (!g.undone) { this.pushUndo(); g.undone = true; } Club.moveItem(it, x, z); this.markSel(); } }
         return;
       }
       if (g.btn === 2 || e.shiftKey) { Cam.goalTheta += dx * 0.006; Cam.goalPhi = clamp(Cam.goalPhi + dy * 0.005, 0.08, 1.48); return; }
@@ -265,14 +273,14 @@ const App = {
       const p = g.last;
       if (g.areaStart) {
         if (g.rect) {
-          if (this.areaEdit) { const a = this.areaEdit; Object.assign(a, g.rect); Club.updateArea(a); this.cancelTool(); this.selectArea(a); UI.toast('↔ Sala redimensionada'); }
+          if (this.areaEdit) { const a = this.areaEdit; this.pushUndo(); Object.assign(a, g.rect); Club.updateArea(a); this.cancelTool(); this.selectArea(a); UI.toast('↔ Sala redimensionada'); }
           else { const a = Club.addArea(g.rect, null); if (this.areaType === 'exterior') { Object.assign(a, { type: 'exterior', floor: 'tarima', style: 'chill', pal: 'ibiza', name: 'Terraza ' + Club.data.areas.length, haze: 0.4 }); Club.updateArea(a); } this.cancelTool(); this.selectArea(a); UI.toast('✅ ' + esc(a.name) + ' creada · elige su música y su estilo'); }
           UI.refreshTop();
         } else { this.rect.visible = this.rectLine.visible = false; }
       } else if (g.placing) {
         const gp = this.ground(p.x, p.y); if (gp) { const ok = this.updateGhost(gp); if (ok) { const [x, z] = this.snapXZ(gp); const it = Club.addItem(this.placeType, x, z, this.placeRot); Sound.pop(); vibrate(20); this.lastPlaced = it; UI.refreshTop(); } else UI.toast('Fuera de la parcela'); }
       } else if (g.moveItem && tap) {
-        const gp = this.ground(p.x, p.y); if (gp) { const [x, z] = this.snapXZ(gp); if (this.inLot(x, z)) Club.moveItem(g.moveItem, x, z); }
+        const gp = this.ground(p.x, p.y); if (gp) { const [x, z] = this.snapXZ(gp); if (this.inLot(x, z)) { this.pushUndo(); Club.moveItem(g.moveItem, x, z); } }
       } else if (this.mode === 'select' && tap && Cam.mode === 'libre') {
         const v = new THREE.Vector2(); const r = cv.getBoundingClientRect(); v.set((p.x - r.left) / r.width * 2 - 1, -(p.y - r.top) / r.height * 2 + 1);
         this.ray = this.ray || new THREE.Raycaster(); this.ray.setFromCamera(v, World.camera);

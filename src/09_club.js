@@ -51,7 +51,7 @@ const Club = {
     for (const a of this.data.areas) if (a !== ignore && r.x < a.x + a.w - 0.01 && r.x + r.w > a.x + 0.01 && r.z < a.z + a.d - 0.01 && r.z + r.d > a.z + 0.01) return false;
     return true;
   },
-  addArea(r, opts) {
+  addArea(r, opts) { App.pushUndo();
     const n = this.data.areas.length + 1;
     const a = Object.assign({ id: this.newId(), name: 'Sala ' + n }, AREA_DEF, { x: r.x, z: r.z, w: r.w, d: r.d }, opts || {});
     if (a.type === 'exterior' && !opts) Object.assign(a, { floor: 'tarima', style: 'chill', pal: 'ibiza', name: 'Terraza ' + n, haze: 0.4 });
@@ -59,7 +59,7 @@ const Club = {
     return a;
   },
   updateArea(a) { this.disposeArea(this.areaObjs.get(a.id)); this.buildArea(a); this.rebuildWalls(); this.refreshAreaItems(a); this.dirtyPeople = true; },
-  removeArea(a) {
+  removeArea(a) { App.pushUndo();
     this.disposeArea(this.areaObjs.get(a.id)); this.areaObjs.delete(a.id);
     this.data.areas.splice(this.data.areas.indexOf(a), 1);
     this.rebuildWalls();
@@ -241,7 +241,7 @@ const Club = {
     o.R.g.traverse(m => { if (m.geometry && !Object.values(HEAD_GEO).includes(m.geometry) && m.geometry !== BEAM_GEO && m.geometry !== SPOT_GEO) m.geometry.dispose(); if (m.material && m.material.isMeshBasicMaterial && m.material.map == null) m.material.dispose(); });
   },
   rebuildItem(it) { this.disposeItem(this.items.get(it.id)); this.items.delete(it.id); const o = this.buildItem(it); this.dirtyPeople = true; if (ITEMS[it.type].door) this.rebuildWalls(); return o; },
-  addItem(type, x, z, rot, p) {
+  addItem(type, x, z, rot, p) { App.pushUndo();
     const it = { id: this.newId(), type, x, z, rot: rot || 0, p: Object.assign({}, p || {}) };
     this.data.items.push(it); const o = this.buildItem(it); this.dirtyPeople = true;
     if (ITEMS[type].door) this.rebuildWalls();
@@ -249,7 +249,7 @@ const Club = {
     if (o && o.R.top != null) for (const q of this.data.items) if (q !== it && this.inFootprint(it, q.x, q.z, 0)) this.rebuildItem(q);
     return it;
   },
-  removeItem(it) {
+  removeItem(it) { App.pushUndo();
     const o = this.items.get(it.id); this.disposeItem(o); this.items.delete(it.id);
     this.data.items.splice(this.data.items.indexOf(it), 1); this.dirtyPeople = true;
     if (ITEMS[it.type].door) this.rebuildWalls();
@@ -347,7 +347,7 @@ const Club = {
 /* ---------- Partidas guardadas ---------- */
 const Saves = {
   MAX: 12,
-  list() { return Store.get('slots', []); },
+  list() { return Store.get('slots', []).sort((a, b) => b.date - a.date); },
   save(slot, data, thumb) {
     const L = this.list(); const st = Club.stats();
     const meta = { id: slot, name: data.name, date: Date.now(), thumb: thumb || '', areas: st.areas, items: st.items, cap: st.cap, score: st.score };
