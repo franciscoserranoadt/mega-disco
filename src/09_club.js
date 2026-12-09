@@ -1,0 +1,361 @@
+/* ===================== La discoteca: salas, objetos, gente, guardado ===================== */
+const FLOORS = [['madera', 'Parquet'], ['marmol', 'Mármol negro'], ['hormigon', 'Hormigón'], ['led', 'Pista LED'], ['cristal', 'Negro espejo'], ['moqueta', 'Moqueta VIP'], ['baldosa', 'Baldosa blanca'], ['tarima', 'Tarima de madera'], ['piedra', 'Piedra ibicenca'], ['arena', 'Arena de playa'], ['cesped', 'Césped']];
+const WALLS = [['negro', 'Negro mate'], ['ladrillo', 'Ladrillo industrial'], ['hormigon', 'Hormigón'], ['terciopelo', 'Terciopelo rojo'], ['madera', 'Madera'], ['espejo', 'Espejo'], ['piedra', 'Blanco ibicenco'], ['panel', 'Paneles acústicos'], ['led', 'Pantallas LED']];
+const FENCES = [['ninguna', 'Sin valla'], ['seto', 'Seto'], ['cristal', 'Cristal'], ['madera', 'Madera'], ['muro', 'Muro blanco']];
+const AREA_PARAMS = [
+  { k: 'name', n: 'Nombre', t: 'text' },
+  { k: 'type', n: 'Tipo', t: 'sel', o: [['interior', 'Sala cubierta'], ['exterior', 'Al aire libre']] },
+  { k: 'style', n: 'Música', t: 'sel', o: STYLE_OPTS },
+  { k: 'pal', n: 'Paleta de luces', t: 'sel', o: PAL_OPTS },
+  { k: 'floor', n: 'Suelo', t: 'sel', o: FLOORS },
+  { k: 'wall', n: 'Paredes', t: 'sel', o: WALLS, show: a => a.type === 'interior' },
+  { k: 'fence', n: 'Cerramiento', t: 'sel', o: FENCES, show: a => a.type === 'exterior' },
+  { k: 'h', n: 'Altura del techo', t: 'range', min: 3, max: 24, step: 0.5, show: a => a.type === 'interior' },
+  { k: 'aforo', n: 'Público (% de aforo)', t: 'range', min: 0, max: 100, step: 5 },
+  { k: 'haze', n: 'Humo ambiente', t: 'range', min: 0, max: 2, step: 0.1 },
+  { k: 'trim', n: 'LED en paredes', t: 'sel', o: [['si', 'Sí'], ['no', 'No']], show: a => a.type === 'interior' }
+];
+const AREA_DEF = { type: 'interior', style: 'house', pal: 'neon', floor: 'madera', wall: 'negro', fence: 'ninguna', h: 8, aforo: 70, haze: 1, trim: 'si' };
+
+const Club = {
+  data: null, root: null, items: new Map(), areaObjs: new Map(), dirtyPeople: false,
+  init(scene) { this.root = new THREE.Group(); scene.add(this.root); },
+  blank(name, lotW, lotD) { return { v: 1, name: name || 'MEGA DISCO', time: 'noche', lot: { w: lotW || 90, d: lotD || 70 }, areas: [], items: [], nextId: 1, ext: { style: 'chill', pal: 'ibiza' } }; },
+  load(data) {
+    this.clear();
+    this.data = data;
+    data.ext = data.ext || { style: 'chill', pal: 'ibiza' };
+    World.buildLot(data.lot.w, data.lot.d);
+    World.setTime(data.time || 'noche');
+    clubNameTex();
+    for (const a of data.areas) this.buildArea(a);
+    for (const it of data.items) this.buildItem(it);
+    this.rebuildWalls();
+    this.dirtyPeople = true;
+  },
+  clear() {
+    for (const [id, o] of this.items) this.disposeItem(o);
+    this.items.clear();
+    for (const [id, o] of this.areaObjs) this.disposeArea(o);
+    this.areaObjs.clear();
+    World.freeLights(); FX.clear(); People.clear();
+  },
+  newId() { return this.data.nextId++; },
+  /* ---------- salas ---------- */
+  areaAt(x, z) { for (const a of this.data.areas) if (x >= a.x && x <= a.x + a.w && z >= a.z && z <= a.z + a.d) return a; return null; },
+  areaById(id) { return this.data.areas.find(a => a.id === id); },
+  canPlaceArea(r, ignore) {
+    const L = this.data.lot;
+    if (r.w < 4 || r.d < 4) return false;
+    if (r.x < -L.w / 2 || r.z < -L.d / 2 || r.x + r.w > L.w / 2 || r.z + r.d > L.d / 2) return false;
+    for (const a of this.data.areas) if (a !== ignore && r.x < a.x + a.w - 0.01 && r.x + r.w > a.x + 0.01 && r.z < a.z + a.d - 0.01 && r.z + r.d > a.z + 0.01) return false;
+    return true;
+  },
+  addArea(r, opts) {
+    const n = this.data.areas.length + 1;
+    const a = Object.assign({ id: this.newId(), name: 'Sala ' + n }, AREA_DEF, { x: r.x, z: r.z, w: r.w, d: r.d }, opts || {});
+    if (a.type === 'exterior' && !opts) Object.assign(a, { floor: 'tarima', style: 'chill', pal: 'ibiza', name: 'Terraza ' + n, haze: 0.4 });
+    this.data.areas.push(a); this.buildArea(a); this.rebuildWalls(); this.refreshAreaItems(a); this.dirtyPeople = true;
+    return a;
+  },
+  updateArea(a) { this.disposeArea(this.areaObjs.get(a.id)); this.buildArea(a); this.rebuildWalls(); this.refreshAreaItems(a); this.dirtyPeople = true; },
+  removeArea(a) {
+    this.disposeArea(this.areaObjs.get(a.id)); this.areaObjs.delete(a.id);
+    this.data.areas.splice(this.data.areas.indexOf(a), 1);
+    this.rebuildWalls();
+    for (const it of this.data.items.slice()) { const o = this.items.get(it.id); if (o && o.areaId === a.id) this.rebuildItem(it); }
+    this.dirtyPeople = true;
+  },
+  refreshAreaItems(a) { for (const it of this.data.items) { const inA = it.x >= a.x && it.x <= a.x + a.w && it.z >= a.z && it.z <= a.z + a.d; const o = this.items.get(it.id); if (inA || (o && o.areaId === a.id)) this.rebuildItem(it); } },
+  floorMat(a) {
+    const f = a.floor, rep = (t, s) => { const c = Tex.get(t).clone(); c.needsUpdate = true; c.repeat.set(a.w / s, a.d / s); return c; };
+    switch (f) {
+      case 'marmol': return std(0xffffff, 0.12, 0.1, { map: rep('marble', 6) });
+      case 'hormigon': return std(0x9a9aa0, 0.75, 0, { map: rep('concrete', 6) });
+      case 'led': return ledFloorMat(Math.max(a.w, a.d)); // se ajusta por uv
+      case 'cristal': return std(0x050507, 0.04, 0.6);
+      case 'moqueta': return std(0xffffff, 0.95, 0, { map: rep('carpet', 3) });
+      case 'baldosa': return std(0xffffff, 0.25, 0, { map: rep('tiles', 3) });
+      case 'tarima': return std(0xffffff, 0.75, 0, { map: rep('deck', 4) });
+      case 'piedra': return std(0xffffff, 0.85, 0, { map: rep('stone', 5) });
+      case 'arena': return std(0xffffff, 1, 0, { map: rep('sand', 5) });
+      case 'cesped': return std(0xffffff, 1, 0, { map: rep('grass', 6) });
+      default: return std(0xffffff, 0.45, 0, { map: rep('wood', 5) });
+    }
+  },
+  wallMat(a, len, h) {
+    const rep = (t, s) => { const c = Tex.get(t).clone(); c.needsUpdate = true; c.repeat.set(len / s, h / s); return c; };
+    switch (a.wall) {
+      case 'ladrillo': return std(0xffffff, 0.9, 0, { map: rep('brick', 4) });
+      case 'hormigon': return std(0xb0b0b4, 0.85, 0, { map: rep('concrete', 5) });
+      case 'terciopelo': return std(0xffffff, 0.95, 0, { map: rep('velvet', 2) });
+      case 'madera': return std(0xffffff, 0.6, 0, { map: rep('wood', 4) });
+      case 'espejo': return std(0xffffff, 0.04, 1);
+      case 'piedra': return std(0xffffff, 0.9, 0, { map: rep('stone', 5) });
+      case 'panel': return std(0xffffff, 0.9, 0, { map: rep('panel', 2) });
+      case 'led': return std(0x050507, 0.4, 0.3);
+      default: return std(0x0d0d10, 0.85, 0);
+    }
+  },
+  buildArea(a) {
+    const g = new THREE.Group(); this.root.add(g);
+    const o = { a, g, walls: [], screens: [], mats: [] };
+    const fm = this.floorMat(a); o.mats.push(fm); o.floorLed = a.floor === 'led' ? fm : null;
+    if (o.floorLed) fm.uniforms.n.value = 1; // pista LED: losetas de 1 m (uv en metros)
+    const fg = new THREE.PlaneGeometry(a.w, a.d); fg.rotateX(-Math.PI / 2);
+    if (o.floorLed) { const uv = fg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * a.w, uv.getY(i) * a.d); }
+    const fl = mesh(fg, fm, g, a.x + a.w / 2, 0.01, a.z + a.d / 2, false); fl.receiveShadow = true; fl.renderOrder = 0;
+    o.walls = new THREE.Group(); g.add(o.walls);
+    // techo (sólo se ve en vista cliente)
+    if (a.type === 'interior') {
+      const rm = std(0x08080a, 0.9, 0, { side: THREE.DoubleSide }); o.mats.push(rm);
+      o.roof = mesh(new THREE.PlaneGeometry(a.w + 0.6, a.d + 0.6).rotateX(Math.PI / 2), rm, g, a.x + a.w / 2, a.h, a.z + a.d / 2, false); o.roof.visible = false;
+      // cubierta exterior visible desde fuera (techos)
+      const cm = std(0x2a2a30, 0.8, 0.2); o.mats.push(cm);
+      o.cover = mesh(new THREE.BoxGeometry(a.w + 0.6, 0.3, a.d + 0.6), cm, g, a.x + a.w / 2, a.h + 0.15, a.z + a.d / 2); o.cover.visible = false;
+    }
+    // etiqueta con el nombre
+    const lt = Tex.text(a.name, 512, 96, '900', '#ffffff', true);
+    o.label = new THREE.Sprite(new THREE.SpriteMaterial({ map: lt, transparent: true, depthTest: false, fog: false }));
+    o.label.scale.set(8, 1.5, 1); o.label.position.set(a.x + a.w / 2, (a.type === 'interior' ? a.h : 4) + 2, a.z + a.d / 2); o.label.renderOrder = 20; g.add(o.label);
+    // luz de ambiente
+    o.light = World.takeLight();
+    if (o.light) { o.light.position.set(a.x + a.w / 2, (a.type === 'interior' ? a.h * 0.7 : 6), a.z + a.d / 2); o.light.distance = Math.max(a.w, a.d) * 1.1 + 10; }
+    o.box = a.type === 'interior' ? { x0: a.x, x1: a.x + a.w, z0: a.z, z1: a.z + a.d, h: a.h } : null;
+    this.areaObjs.set(a.id, o);
+    return o;
+  },
+  disposeArea(o) {
+    if (!o) return;
+    this.root.remove(o.g);
+    o.g.traverse(m => { if (m.geometry) m.geometry.dispose(); });
+    o.mats.forEach(m => m.dispose()); o.screens.forEach(s => s.dispose());
+    if (o.light) { o.light.intensity = 0; const p = World.pool.find(q => q.l === o.light); if (p) p.used = false; }
+  },
+  // paredes de todas las salas (dependen de vecinas y puertas)
+  rebuildWalls() {
+    const doors = this.data.items.filter(it => ITEMS[it.type] && ITEMS[it.type].door);
+    for (const a of this.data.areas) {
+      const o = this.areaObjs.get(a.id); if (!o) continue;
+      o.walls.traverse(m => { if (m.geometry) m.geometry.dispose(); });
+      o.walls.clear(); o.screens.forEach(s => s.dispose()); o.screens = []; o.sides = [];
+      const sides = [
+        { a: new V3(a.x, 0, a.z), dir: AX.x, L: a.w, n: new V3(0, 0, -1) },
+        { a: new V3(a.x, 0, a.z + a.d), dir: AX.x, L: a.w, n: new V3(0, 0, 1) },
+        { a: new V3(a.x, 0, a.z), dir: AX.z, L: a.d, n: new V3(-1, 0, 0) },
+        { a: new V3(a.x + a.w, 0, a.z), dir: AX.z, L: a.d, n: new V3(1, 0, 0) }
+      ];
+      const ext = a.type === 'exterior';
+      if (ext && a.fence === 'ninguna') continue;
+      const H = ext ? (a.fence === 'seto' ? 1.3 : a.fence === 'muro' ? 2.2 : 1.1) : a.h;
+      for (const s of sides) {
+        const holes = [];
+        const along = s.dir === AX.x ? 'x' : 'z', across = along === 'x' ? 'z' : 'x', c0 = s.a[along], line = s.a[across];
+        // vecinas
+        for (const b of this.data.areas) {
+          if (b === a) continue;
+          const bl = along === 'x' ? [b.x, b.x + b.w] : [b.z, b.z + b.d], bc = along === 'x' ? [b.z, b.z + b.d] : [b.x, b.x + b.w];
+          if (Math.abs(bc[0] - line) < 0.05 || Math.abs(bc[1] - line) < 0.05) {
+            const lo = Math.max(c0, bl[0]), hi = Math.min(c0 + s.L, bl[1]);
+            if (hi - lo > 0.5) { const mid = (lo + hi) / 2, half = Math.min((hi - lo) / 2, b.type === 'exterior' || ext ? 3 : 2); holes.push([mid - half - c0, mid + half - c0]); }
+          }
+        }
+        // puertas
+        for (const d of doors) {
+          const pa = d[along], pc = d[across], w = (d.p.ancho || 3);
+          if (Math.abs(pc - line) < 1.2 && pa > c0 - 0.5 && pa < c0 + s.L + 0.5) holes.push([pa - w / 2 - c0, pa + w / 2 - c0]);
+        }
+        holes.sort((p, q) => p[0] - q[0]);
+        const segs = []; let cur = 0;
+        for (const h of holes) { const h0 = clamp(h[0], 0, s.L), h1 = clamp(h[1], 0, s.L); if (h0 > cur + 0.05) segs.push([cur, h0, 0]); if (!ext && H > 3.6) segs.push([Math.max(cur, h0), h1, 1]); cur = Math.max(cur, h1); }
+        if (cur < s.L - 0.05) segs.push([cur, s.L, 0]);
+        const sg = new THREE.Group(); o.walls.add(sg); o.sides.push({ g: sg, n: s.n, h: H, k: 1 });
+        const mat = ext ? (a.fence === 'seto' ? std(0x2a5a22, 0.9, 0, { flatShading: true }) : a.fence === 'cristal' ? M.glass : a.fence === 'madera' ? M.wood : std(0xf2efe8, 0.9)) : this.wallMat(a, s.L, H);
+        o.mats.push(mat);
+        for (const sgm of segs) {
+          const L = sgm[1] - sgm[0]; if (L < 0.05) continue;
+          const y0 = sgm[2] ? 3.2 : 0, hh = H - y0;
+          const c = s.a.clone().addScaledVector(s.dir, (sgm[0] + sgm[1]) / 2).addScaledVector(s.n, 0.15); c.y = y0 + hh / 2;
+          const geo = new THREE.BoxGeometry(along === 'x' ? L + (sgm[2] ? 0 : 0.3) : 0.3, hh, along === 'x' ? 0.3 : L + (sgm[2] ? 0 : 0.3));
+          const w = mesh(geo, mat, sg, c.x, c.y, c.z); w.userData.y0 = y0;
+          // pantallas LED en pared
+          if (!ext && a.wall === 'led' && !sgm[2] && L > 2 && hh > 2) {
+            const sc = new Screen(sg, L - 0.4, Math.min(hh - 1.5, 6), c.x - s.n.x * 0.16, 1 + Math.min(hh - 1.5, 6) / 2, c.z - s.n.z * 0.16, 'auto');
+            sc.mesh.rotation.y = Math.atan2(-s.n.x, -s.n.z); sc.seed = o.screens.length; o.screens.push(sc);
+          }
+        }
+        // tira LED en la parte alta
+        if (!ext && a.trim !== 'no') {
+          const tm = glowMat(0xff00ff, 2); o.mats.push(tm); (o.trims = o.trims || []).push(tm);
+          for (const sgm of segs) { if (sgm[2]) continue; const L = sgm[1] - sgm[0]; if (L < 0.2) continue; const c = s.a.clone().addScaledVector(s.dir, (sgm[0] + sgm[1]) / 2).addScaledVector(s.n, -0.02); mesh(new THREE.BoxGeometry(along === 'x' ? L : 0.04, 0.06, along === 'x' ? 0.04 : L), tm, sg, c.x, 0.5, c.z, false).userData.trim = true; }
+        }
+      }
+    }
+  },
+  // paredes recortadas según la cámara (como en los juegos de construcción)
+  cutaway(camPos, full) {
+    for (const [, o] of this.areaObjs) {
+      if (!o.sides) continue;
+      const a = o.a, cx = a.x + a.w / 2, cz = a.z + a.d / 2;
+      for (const s of o.sides) {
+        let want = 1;
+        if (!full && a.type === 'interior') { const dx = camPos.x - cx, dz = camPos.z - cz, L = Math.hypot(dx, dz) || 1; const f = (dx * s.n.x + dz * s.n.z) / L; if (f > 0.25) want = Math.min(1, 1.1 / s.h); }
+        s.k += (want - s.k) * 0.15;
+        for (const m of s.g.children) { if (m.userData.trim) { m.position.y = Math.max(0.5, s.h * s.k - 0.15); continue; } if (m.userData.y0 == null) continue; const y0 = m.userData.y0; if (y0 > 0) { m.visible = s.k > 0.6; continue; } m.scale.y = Math.max(0.02, s.k); m.position.y = s.h * s.k / 2; }
+      }
+      if (o.label) o.label.visible = Cam.mode === 'libre';
+      if (o.roof) { o.roof.visible = !!full; o.cover.visible = !!this.showRoofs && !full; }
+    }
+  },
+  /* ---------- objetos ---------- */
+  ctxFor(it) {
+    const a = this.areaAt(it.x, it.z);
+    const ctx = { area: a, interior: !!(a && a.type === 'interior'), ceil: a && a.type === 'interior' ? a.h : 30, topAt: 0 };
+    // altura de lo que haya debajo (escenario, tarima…)
+    for (const [, o] of this.items) { if (o.it === it || o.R.top == null) continue; if (this.inFootprint(o.it, it.x, it.z, 0)) ctx.topAt = Math.max(ctx.topAt, o.R.top); }
+    return ctx;
+  },
+  footprint(it) { const d = ITEMS[it.type]; return [it._w || d.w, it._d || d.d]; },
+  inFootprint(it, x, z, m) { const [w, d] = this.footprint(it); const dx = x - it.x, dz = z - it.z, c = Math.cos(-it.rot), s = Math.sin(-it.rot); const lx = dx * c + dz * s, lz = -dx * s + dz * c; return Math.abs(lx) <= w / 2 + m && Math.abs(lz) <= d / 2 + m; },
+  buildItem(it) {
+    const d = ITEMS[it.type]; if (!d) return null;
+    for (const p of d.params) if (it.p[p.k] === undefined && p.d !== undefined) it.p[p.k] = p.d;
+    const ctx = this.ctxFor(it);
+    it.idx = this.data.items.filter(o => o.type === it.type && o.id < it.id && this.areaAt(o.x, o.z) === ctx.area).length;
+    let R;
+    try { R = d.build(it, ctx); } catch (e) { console.error('build', it.type, e); R = { g: new THREE.Group() }; }
+    R.g.position.set(it.x, 0, it.z); R.g.rotation.y = it.rot || 0;
+    R.g.traverse(m => { if (m.isMesh && m.material && m.material.isMeshStandardMaterial) { m.castShadow = m.castShadow && QN() >= 2; } });
+    this.root.add(R.g); R.g.updateMatrixWorld(true);
+    const o = { it, R, areaId: ctx.area ? ctx.area.id : 0, box: new THREE.Box3().setFromObject(R.g) };
+    if (o.box.isEmpty()) o.box.setFromCenterAndSize(new V3(it.x, 0.5, it.z), new V3(1, 1, 1));
+    o.box.expandByScalar(0.15);
+    this.items.set(it.id, o);
+    if (d.door) this._wallsDirty = true;
+    return o;
+  },
+  disposeItem(o) {
+    if (!o) return;
+    try { o.R.dispose && o.R.dispose(); } catch (e) { }
+    this.root.remove(o.R.g);
+    o.R.g.traverse(m => { if (m.geometry && !Object.values(HEAD_GEO).includes(m.geometry) && m.geometry !== BEAM_GEO && m.geometry !== SPOT_GEO) m.geometry.dispose(); if (m.material && m.material.isMeshBasicMaterial && m.material.map == null) m.material.dispose(); });
+  },
+  rebuildItem(it) { this.disposeItem(this.items.get(it.id)); this.items.delete(it.id); const o = this.buildItem(it); this.dirtyPeople = true; if (ITEMS[it.type].door) this.rebuildWalls(); return o; },
+  addItem(type, x, z, rot, p) {
+    const it = { id: this.newId(), type, x, z, rot: rot || 0, p: Object.assign({}, p || {}) };
+    this.data.items.push(it); const o = this.buildItem(it); this.dirtyPeople = true;
+    if (ITEMS[type].door) this.rebuildWalls();
+    // lo que esté encima (bailarines en escenario) se reajusta
+    if (o && o.R.top != null) for (const q of this.data.items) if (q !== it && this.inFootprint(it, q.x, q.z, 0)) this.rebuildItem(q);
+    return it;
+  },
+  removeItem(it) {
+    const o = this.items.get(it.id); this.disposeItem(o); this.items.delete(it.id);
+    this.data.items.splice(this.data.items.indexOf(it), 1); this.dirtyPeople = true;
+    if (ITEMS[it.type].door) this.rebuildWalls();
+  },
+  moveItem(it, x, z) { it.x = x; it.z = z; return this.rebuildItem(it); },
+  pick(ray) {
+    let best = null, bv = 1e9; const p = new V3();
+    for (const [, o] of this.items) {
+      if (!ray.intersectBox(o.box, p)) continue;
+      const s = o.box.getSize(_v); const vol = s.x * s.y * s.z;
+      if (vol < bv) { bv = vol; best = o; }
+    }
+    return best;
+  },
+  /* ---------- gente ---------- */
+  rebuildPeople() {
+    this.dirtyPeople = false;
+    People.clear();
+    const perf = this.performers = [];
+    const aIdx = this.areaIndex = new Map(); let k = 1; for (const a of this.data.areas) aIdx.set(a.id, Math.min(15, k++));
+    // gente de los objetos (DJ, gogós, camareros, clientes de barra…)
+    for (const [, o] of this.items) {
+      const ppl = o.R.people; if (!ppl || !ppl.length) continue;
+      const g = o.R.g, ix = [], ai = aIdx.get(o.areaId) || 0;
+      for (const p of ppl) {
+        _v.set(p.x, p.y || 0, p.z).applyMatrix4(g.matrixWorld);
+        const i = People.add(Object.assign({}, p, { x: _v.x, y: _v.y, z: _v.z, yaw: (p.yaw || 0) + (o.it.rot || 0), area: ai }));
+        ix.push(i);
+        if (p.style === DANCE.dj || p.style === DANCE.gogo || p.style === DANCE.aereo || p.style === DANCE.robot && p.glow) perf.push(new V3(_v.x, _v.y + 1.3, _v.z));
+      }
+      if (o.R.onPeople) o.R.onPeople(ix);
+    }
+    // público
+    const budget = Math.round((People.max - People.n) * clamp(Settings.crowd, 0.2, 1));
+    const occ = this.occupancy();
+    const want = []; let total = 0;
+    for (const a of this.data.areas) { const n = Math.round(a.w * a.d * 0.9 * (a.aforo / 100)); want.push(n); total += n; }
+    const scale = total > budget ? budget / Math.max(1, total) : 1;
+    this.data.areas.forEach((a, ai) => {
+      const N = Math.floor(want[ai] * scale); if (!N) return;
+      const stages = []; for (const [, o] of this.items) if (o.areaId === a.id && ITEMS[o.it.type].stage) stages.push(o.it);
+      const r = rng(a.id * 101 + a.w * 7 + a.d);
+      const S = STYLES[a.style], chill = a.style === 'chill' || a.style === 'latino';
+      const size = Math.max(a.w, a.d);
+      let placed = 0, tries = 0;
+      while (placed < N && tries < N * 30) {
+        tries++;
+        const x = a.x + 0.6 + r() * (a.w - 1.2), z = a.z + 0.6 + r() * (a.d - 1.2);
+        if (occ(x, z)) continue;
+        let yaw = r() * TAU, w = 1;
+        if (stages.length) {
+          let best = null, bd = 1e9; for (const s of stages) { const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; best = s; } }
+          w = 0.2 + 0.8 * Math.exp(-bd / (size * 0.35));
+          yaw = Math.atan2(best.x - x, best.z - z) + (r() - 0.5) * 0.6;
+        }
+        if (r() > w) continue;
+        let st = DANCE.club; const q = r();
+        if (chill) st = q < 0.45 ? DANCE.charla : q < 0.8 ? DANCE.latino : DANCE.club;
+        else if (a.style === 'reggaeton') st = q < 0.6 ? DANCE.latino : DANCE.club;
+        else if (a.style === 'hardstyle' || a.style === 'edm') st = q < 0.15 ? DANCE.shuffle : q < 0.3 ? DANCE.manos : DANCE.club;
+        else if (q < 0.07) st = DANCE.charla;
+        People.add({ x, z, yaw, style: st, area: aIdx.get(a.id), r });
+        placed++;
+      }
+    });
+    People.commit();
+  },
+  occupancy() {
+    const blocks = [];
+    for (const [, o] of this.items) { const d = ITEMS[o.it.type]; if (d.block || d.stage) blocks.push(o.it); }
+    const walls = this.data.areas;
+    return (x, z) => {
+      for (const it of blocks) if (this.inFootprint(it, x, z, 0.35)) return true;
+      return false;
+    };
+  },
+  performerTarget(from, t) {
+    const P = (this.performers || []).filter(p => p.distanceTo(from) < 45);
+    if (!P.length) return null;
+    return P[Math.floor(t / 6) % P.length];
+  },
+  /* ---------- estadísticas ---------- */
+  stats() {
+    const c = {}; for (const it of this.data.items) { const k = ITEMS[it.type] ? ITEMS[it.type].cat : '?'; c[k] = (c[k] || 0) + 1; }
+    let cap = 0, m2 = 0; for (const a of this.data.areas) { cap += Math.round(a.w * a.d * 1.2); m2 += a.w * a.d; }
+    const v = (k, w, cap) => Math.min(cap, (c[k] || 0) * w);
+    const score = Math.min(100, v('luces', 3, 25) + v('laser', 4, 15) + v('efectos', 3, 12) + v('piro', 3, 12) + v('pantalla', 4, 10) + v('escenario', 6, 10) + v('baile', 3, 8) + v('barra', 2, 4) + v('deco', 1, 4) + Math.min(10, this.data.areas.length * 3 + Object.keys(c).length));
+    return { c, cap, m2, score, people: People.n, areas: this.data.areas.length, items: this.data.items.length };
+  },
+  serialize() {
+    return JSON.parse(JSON.stringify({ v: 1, name: this.data.name, time: this.data.time, lot: this.data.lot, ext: this.data.ext, nextId: this.data.nextId, areas: this.data.areas, items: this.data.items.map(it => ({ id: it.id, type: it.type, x: it.x, z: it.z, rot: it.rot, p: it.p })) }));
+  }
+};
+
+/* ---------- Partidas guardadas ---------- */
+const Saves = {
+  MAX: 12,
+  list() { return Store.get('slots', []); },
+  save(slot, data, thumb) {
+    const L = this.list(); const st = Club.stats();
+    const meta = { id: slot, name: data.name, date: Date.now(), thumb: thumb || '', areas: st.areas, items: st.items, cap: st.cap, score: st.score };
+    const i = L.findIndex(s => s.id === slot); if (i >= 0) L[i] = meta; else L.unshift(meta);
+    Store.set('slot_' + slot, data); Store.set('slots', L);
+    return meta;
+  },
+  load(slot) { return Store.get('slot_' + slot, null); },
+  remove(slot) { const L = this.list().filter(s => s.id !== slot); Store.set('slots', L); Store.set('slot_' + slot, null); },
+  newSlot() { return 's' + Date.now().toString(36); }
+};
