@@ -31,7 +31,7 @@ const Club = {
     clubNameTex();
     for (const a of data.areas) this.buildArea(a);
     for (const it of data.items) this.buildItem(it);
-    for (const it of data.items) { const o = this.items.get(it.id), d = ITEMS[it.type]; if (o && d && (!d.hang || !o.R.g) && Math.abs(this.baseAt(it.x, it.z, it) - o.base) > 0.01 && !(d.hang && this.ctxFor(it).interior) && it.p.sobre !== 'suelo') this.rebuildItem(it); }
+    for (const it of data.items) { const o = this.items.get(it.id), d = ITEMS[it.type]; if (o && d && (!d.hang || !o.R.g) && Math.abs(this.baseAt(it.x, it.z, it, it.p.piso) - o.base) > 0.01 && !(d.hang && this.ctxFor(it).interior) && it.p.sobre !== 'suelo') this.rebuildItem(it); }
     this.rebuildWalls();
     this.dirtyPeople = true;
   },
@@ -253,16 +253,19 @@ const Club = {
   ctxFor(it) {
     const a = this.areaAt(it.x, it.z);
     const ctx = { area: a, interior: !!(a && a.type === 'interior'), ceil: a && a.type === 'interior' ? a.h : 30, topAt: 0, base: 0 };
-    const d = ITEMS[it.type]; if (!d.hang || !ctx.interior) ctx.base = it.p && it.p.sobre === 'suelo' ? 0 : this.baseAt(it.x, it.z, it);
+    const d = ITEMS[it.type]; if (!d.hang || !ctx.interior) ctx.base = it.p && it.p.sobre === 'suelo' ? 0 : this.baseAt(it.x, it.z, it, it.p && it.p.piso);
     // altura de lo que haya debajo (escenario, tarima…)
     for (const [, o] of this.items) { if (o.it === it || o.R.top == null) continue; if (this.inFootprint(o.it, it.x, it.z, 0)) ctx.topAt = Math.max(ctx.topAt, o.R.top); }
     return ctx;
   },
+  overLevel(x, z, self) { for (const [, o] of this.items) { if (!o.R.levels || o.it === self) continue; const [lx, lz] = this.toLocal(o.it, x, z); const r = o.R.levels[0].rect; if (lx > r[0] - 0.7 && lx < r[2] + 0.7 && lz > r[1] - 0.7 && lz < r[3] + 0.7) return true; } return false; },
   isHost(o) { return o && (o.R.top != null || !!o.R.surf); },
-  baseAt(x, z, self) {
+  // piso: 'arriba' = encima de una entreplanta; si no, se queda debajo (pero sí sube a escenarios, tarimas y gradas)
+  baseAt(x, z, self, piso) {
     let b = 0;
     for (const [, o] of this.items) {
       if (o.it === self || ITEMS[o.it.type].hang) continue;
+      if (o.R.levels && piso !== 'arriba') continue;
       if (o.R.top != null && this.inFootprint(o.it, x, z, 0)) b = Math.max(b, o.base + o.R.top);
       if (o.R.surf) { const [lx, lz] = this.toLocal(o.it, x, z); const h = o.R.surf(lx, lz, 99); if (h != null) b = Math.max(b, o.base + h); }
     }
@@ -310,6 +313,7 @@ const Club = {
     return o;
   },
   dependents(host) { return this.data.items.filter(q => q !== host && !(ITEMS[q.type] || {}).hang && this.inFootprint(host, q.x, q.z, 0.3)); },
+  onTop(host) { return this.dependents(host).filter(q => { const o = this.items.get(q.id); return o && o.base > 0.01; }); },
   addItem(type, x, z, rot, p) { App.pushUndo();
     const it = { id: this.newId(), type, x, z, rot: rot || 0, p: Object.assign({}, p || {}) };
     this.data.items.push(it); const o = this.buildItem(it); this.dirtyPeople = true;
@@ -326,7 +330,7 @@ const Club = {
   },
   moveItem(it, x, z) {
     const o = this.items.get(it.id);
-    if (this.isHost(o)) { const dx = x - it.x, dz = z - it.z; for (const q of this.dependents(it)) { q.x += dx; q.z += dz; } }
+    if (this.isHost(o)) { const dx = x - it.x, dz = z - it.z; for (const q of this.onTop(it)) { q.x += dx; q.z += dz; } }
     it.x = x; it.z = z; return this.rebuildItem(it);
   },
   pick(ray) {

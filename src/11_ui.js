@@ -327,7 +327,8 @@ const UI = {
       if (d.desc) el('p', null, d.desc, bd).style.cssText = 'color:var(--mu);margin:0 0 6px;font-size:12px;line-height:1.35';
       if (!d.params.length) el('p', null, 'Este objeto no tiene ajustes.', bd).style.color = 'var(--mu)';
       let pushed = false;
-      this.form(el('div', null, null, bd), it.p, d.params, (k) => {
+      const plist = (!d.hang && Club.overLevel(it.x, it.z, it)) ? [{ k: 'piso', n: '🏢 Planta', t: 'sel', o: [['abajo', '⬇ Abajo, debajo de la entreplanta'], ['arriba', '⬆ Arriba, encima de la entreplanta']], d: 'abajo' }, ...d.params] : d.params;
+      this.form(el('div', null, null, bd), it.p, plist, (k) => {
         if (!pushed) { pushed = true; const v = it.p[k]; it.p[k] = prev[k]; App.pushUndo(); it.p[k] = v; }
         const live = LIVE_KEYS.has(k) || (k === 'color' && !COLOR_REBUILD.has(it.type)) || (k === 'color' && ['par', 'mh_beam'].includes(it.type));
         if (live && !(k === 'color' && COLOR_REBUILD.has(it.type))) return;

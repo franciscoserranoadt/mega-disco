@@ -83658,7 +83658,7 @@ const Club = {
     clubNameTex();
     for (const a of data.areas) this.buildArea(a);
     for (const it of data.items) this.buildItem(it);
-    for (const it of data.items) { const o = this.items.get(it.id), d = ITEMS[it.type]; if (o && d && (!d.hang || !o.R.g) && Math.abs(this.baseAt(it.x, it.z, it) - o.base) > 0.01 && !(d.hang && this.ctxFor(it).interior) && it.p.sobre !== 'suelo') this.rebuildItem(it); }
+    for (const it of data.items) { const o = this.items.get(it.id), d = ITEMS[it.type]; if (o && d && (!d.hang || !o.R.g) && Math.abs(this.baseAt(it.x, it.z, it, it.p.piso) - o.base) > 0.01 && !(d.hang && this.ctxFor(it).interior) && it.p.sobre !== 'suelo') this.rebuildItem(it); }
     this.rebuildWalls();
     this.dirtyPeople = true;
   },
@@ -83880,16 +83880,19 @@ const Club = {
   ctxFor(it) {
     const a = this.areaAt(it.x, it.z);
     const ctx = { area: a, interior: !!(a && a.type === 'interior'), ceil: a && a.type === 'interior' ? a.h : 30, topAt: 0, base: 0 };
-    const d = ITEMS[it.type]; if (!d.hang || !ctx.interior) ctx.base = it.p && it.p.sobre === 'suelo' ? 0 : this.baseAt(it.x, it.z, it);
+    const d = ITEMS[it.type]; if (!d.hang || !ctx.interior) ctx.base = it.p && it.p.sobre === 'suelo' ? 0 : this.baseAt(it.x, it.z, it, it.p && it.p.piso);
     // altura de lo que haya debajo (escenario, tarima…)
     for (const [, o] of this.items) { if (o.it === it || o.R.top == null) continue; if (this.inFootprint(o.it, it.x, it.z, 0)) ctx.topAt = Math.max(ctx.topAt, o.R.top); }
     return ctx;
   },
+  overLevel(x, z, self) { for (const [, o] of this.items) { if (!o.R.levels || o.it === self) continue; const [lx, lz] = this.toLocal(o.it, x, z); const r = o.R.levels[0].rect; if (lx > r[0] - 0.7 && lx < r[2] + 0.7 && lz > r[1] - 0.7 && lz < r[3] + 0.7) return true; } return false; },
   isHost(o) { return o && (o.R.top != null || !!o.R.surf); },
-  baseAt(x, z, self) {
+  // piso: 'arriba' = encima de una entreplanta; si no, se queda debajo (pero sí sube a escenarios, tarimas y gradas)
+  baseAt(x, z, self, piso) {
     let b = 0;
     for (const [, o] of this.items) {
       if (o.it === self || ITEMS[o.it.type].hang) continue;
+      if (o.R.levels && piso !== 'arriba') continue;
       if (o.R.top != null && this.inFootprint(o.it, x, z, 0)) b = Math.max(b, o.base + o.R.top);
       if (o.R.surf) { const [lx, lz] = this.toLocal(o.it, x, z); const h = o.R.surf(lx, lz, 99); if (h != null) b = Math.max(b, o.base + h); }
     }
@@ -83937,6 +83940,7 @@ const Club = {
     return o;
   },
   dependents(host) { return this.data.items.filter(q => q !== host && !(ITEMS[q.type] || {}).hang && this.inFootprint(host, q.x, q.z, 0.3)); },
+  onTop(host) { return this.dependents(host).filter(q => { const o = this.items.get(q.id); return o && o.base > 0.01; }); },
   addItem(type, x, z, rot, p) { App.pushUndo();
     const it = { id: this.newId(), type, x, z, rot: rot || 0, p: Object.assign({}, p || {}) };
     this.data.items.push(it); const o = this.buildItem(it); this.dirtyPeople = true;
@@ -83953,7 +83957,7 @@ const Club = {
   },
   moveItem(it, x, z) {
     const o = this.items.get(it.id);
-    if (this.isHost(o)) { const dx = x - it.x, dz = z - it.z; for (const q of this.dependents(it)) { q.x += dx; q.z += dz; } }
+    if (this.isHost(o)) { const dx = x - it.x, dz = z - it.z; for (const q of this.onTop(it)) { q.x += dx; q.z += dz; } }
     it.x = x; it.z = z; return this.rebuildItem(it);
   },
   pick(ray) {
@@ -84524,7 +84528,8 @@ const UI = {
       if (d.desc) el('p', null, d.desc, bd).style.cssText = 'color:var(--mu);margin:0 0 6px;font-size:12px;line-height:1.35';
       if (!d.params.length) el('p', null, 'Este objeto no tiene ajustes.', bd).style.color = 'var(--mu)';
       let pushed = false;
-      this.form(el('div', null, null, bd), it.p, d.params, (k) => {
+      const plist = (!d.hang && Club.overLevel(it.x, it.z, it)) ? [{ k: 'piso', n: '🏢 Planta', t: 'sel', o: [['abajo', '⬇ Abajo, debajo de la entreplanta'], ['arriba', '⬆ Arriba, encima de la entreplanta']], d: 'abajo' }, ...d.params] : d.params;
+      this.form(el('div', null, null, bd), it.p, plist, (k) => {
         if (!pushed) { pushed = true; const v = it.p[k]; it.p[k] = prev[k]; App.pushUndo(); it.p[k] = v; }
         const live = LIVE_KEYS.has(k) || (k === 'color' && !COLOR_REBUILD.has(it.type)) || (k === 'color' && ['par', 'mh_beam'].includes(it.type));
         if (live && !(k === 'color' && COLOR_REBUILD.has(it.type))) return;
@@ -84764,14 +84769,19 @@ const App = {
     if (d.hang || d.params.some(p => p.k === 'h')) {
       B.push(['▲', () => { this.placeP.h = Math.min(25, this.ghostH + 0.5); this.updateGhost(); this.placeBar(); }], ['▼', () => { this.placeP.h = Math.max(1.5, this.ghostH - 0.5); this.updateGhost(); this.placeBar(); }]);
     }
+    if (this.ghostP && !d.hang && Club.overLevel(this.ghostP.x, this.ghostP.z)) {
+      const up = this.placeP.piso === 'arriba';
+      B.push([up ? '⬆ ARRIBA' : '⬇ ABAJO', () => { this.placeP.piso = up ? 'abajo' : 'arriba'; this.ghostKey = null; this.updateGhost(); this.placeBar(); }, 'cy']);
+    }
     B.push(['✓ COLOCAR', () => this.placeHere(), 'on'], ['✕', () => this.cancelTool()]);
-    const h = d.hang ? ` · altura <b>${fmt(this.ghostH || 0, 1)} m</b>` : '';
+    const h = d.hang ? ` · altura <b>${fmt(this.ghostH || 0, 1)} m</b>` : (this.ghostP && Club.overLevel(this.ghostP.x, this.ghostP.z) ? ` · <b>${this.placeP.piso === 'arriba' ? 'encima de' : 'debajo de'}</b> la entreplanta` : '');
     UI.showBar(`${d.icon} <b>${d.name}</b>${h}<br><small style="color:var(--mu)">Arrastra el holograma con el dedo y pulsa COLOCAR</small>`, B);
   },
   placeHere() {
     if (!this.ghostOk) return UI.toast('⛔ Fuera de la parcela: muévelo dentro');
     const p = this.ghostP, [x, z] = this.snapXZ(p);
-    const it = Club.addItem(this.placeType, x, z, this.placeRot, Object.assign({}, this.placeP));
+    const pp = Object.assign({}, this.placeP); if (ITEMS[this.placeType].hang || !Club.overLevel(x, z)) delete pp.piso;
+    const it = Club.addItem(this.placeType, x, z, this.placeRot, pp);
     Sound.pop(); vibrate(20); this.lastPlaced = it; UI.refreshTop();
     UI.toast('✅ Colocado · arrastra el holograma para poner otro, o ✕ para terminar', 2600);
     this.ghostKey = null; this.updateGhost();
@@ -84813,10 +84823,12 @@ const App = {
   updateGhost(p) {
     if (p) this.ghostP = p; p = this.ghostP; if (!p) return;
     const d = ITEMS[this.placeType]; const [x, z] = this.snapXZ(p);
-    const a = Club.areaAt(x, z), key = (a ? a.id : 0) + '|' + JSON.stringify(this.placeP);
+    const ov = !ITEMS[this.placeType].hang && Club.overLevel(x, z);
+    if (ov && this.placeP.piso == null) this.placeP.piso = 'arriba';
+    const a = Club.areaAt(x, z), key = (a ? a.id : 0) + '|' + ov + '|' + JSON.stringify(this.placeP);
     if (key !== this.ghostKey) { this.ghostKey = key; this.buildGhostModel(x, z); if (this.mode === 'place' && UI.bar.style.display !== 'none') this.placeBar(); }
     const w = d.w, dd = d.d;
-    const gctx = Club.ctxFor({ id: -1, type: this.placeType, x, z, p: this.placeP });
+    const gctx = Club.ctxFor({ id: -1, type: this.placeType, x, z, p: Object.assign({}, this.placeP, { piso: ov ? this.placeP.piso : undefined }) });
     this.ghost.position.set(x, gctx.base, z); this.ghost.rotation.y = this.placeRot;
     this.ghostFill.scale.set(w, 1, dd); this.ghostArrow.position.set(0, 0.1, dd / 2 + 0.5);
     const ok = this.ghostOk = this.inLot(x, z); const c = ok ? 0x00ffaa : 0xff3355;
