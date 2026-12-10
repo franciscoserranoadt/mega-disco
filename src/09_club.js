@@ -263,7 +263,7 @@ const Club = {
     let gy = 0;
     for (const [, o] of this.items) {
       if (o.R.top != null && this.inFootprint(o.it, x, z, 0)) gy = Math.max(gy, o.R.top);
-      if (o.R.surf) { const [lx, lz] = this.toLocal(o.it, x, z); const h = o.R.surf(lx, lz); if (h != null && h <= curY + 0.65) gy = Math.max(gy, h); }
+      if (o.R.surf) { const [lx, lz] = this.toLocal(o.it, x, z); const h = o.R.surf(lx, lz, curY); if (h != null && h <= curY + 0.65) gy = Math.max(gy, h); }
     }
     return gy;
   },

@@ -83441,12 +83441,17 @@ def('sign', {
 
 /* ---------- Alturas: entreplantas y gradas ---------- */
 def('mezzanine', {
-  cat: 'estructura', name: 'Entreplanta / balcón', icon: '🏢', w: 10, d: 10, desc: 'Un segundo nivel con barandilla y escalera. El público sube y baila arriba; debajo también cabe gente.',
-  params: [{ k: 'ancho', n: 'Ancho', t: 'range', min: 4, max: 40, step: 1, d: 10 }, { k: 'fondo', n: 'Fondo', t: 'range', min: 3, max: 20, step: 1, d: 5 }, { k: 'alto', n: 'Altura', t: 'range', min: 2.5, max: 10, step: 0.5, d: 3.5 }, { k: 'esc', n: 'Escalera', t: 'sel', o: [['der', 'A la derecha'], ['izq', 'A la izquierda']], d: 'der' }, { k: 'suelo', n: 'Suelo', t: 'sel', o: [['cristal', 'Negro brillo'], ['madera', 'Madera'], ['led', 'Suelo LED']], d: 'cristal' }, { k: 'aforo', n: 'Público arriba (%)', t: 'range', min: 0, max: 100, step: 5, d: 70 }, ...P_COLOR],
+  cat: 'estructura', name: 'Entreplanta / balcón', icon: '🏢', w: 10, d: 10, desc: 'Un segundo nivel con barandilla y escalera. La escalera de caracol ocupa muy poco; la lateral va pegada al costado. El público sube y baila arriba; debajo también cabe gente.',
+  params: [{ k: 'ancho', n: 'Ancho', t: 'range', min: 4, max: 40, step: 1, d: 10 }, { k: 'fondo', n: 'Fondo', t: 'range', min: 3, max: 20, step: 1, d: 5 }, { k: 'alto', n: 'Altura', t: 'range', min: 2.5, max: 10, step: 0.5, d: 3.5 },
+    { k: 'tipo', n: 'Tipo de escalera', t: 'sel', o: [['caracol', 'De caracol (ocupa muy poco)'], ['lateral', 'Recta pegada al costado'], ['frontal', 'Recta hacia la pista']], d: 'caracol' },
+    { k: 'esc', n: 'Lado de la escalera', t: 'sel', o: [['der', 'Derecha'], ['izq', 'Izquierda']], d: 'der' }, { k: 'suelo', n: 'Suelo', t: 'sel', o: [['cristal', 'Negro brillo'], ['madera', 'Madera'], ['led', 'Suelo LED']], d: 'cristal' }, { k: 'aforo', n: 'Público arriba (%)', t: 'range', min: 0, max: 100, step: 5, d: 70 }, ...P_COLOR],
   build(it, ctx) {
     const W = it.p.ancho || 10, D = it.p.fondo || 5, H = Math.min(it.p.alto || 3.5, ctx.interior ? ctx.ceil - 2.2 : 20);
-    const Ls = Math.max(2.5, H / 0.19 * 0.28), T = D + Ls, z0 = -T / 2, sx = (it.p.esc === 'izq' ? -1 : 1);
-    it._w = W; it._d = T;
+    const tipo = it.p.tipo || 'caracol', sx = it.p.esc === 'izq' ? -1 : 1;
+    const nSt = Math.max(8, Math.round(H / 0.19)), Ls = nSt * 0.27;
+    const T = tipo === 'frontal' ? D + Ls : tipo === 'lateral' ? Math.max(D, Ls) : D;
+    const z0 = -T / 2, zF = z0 + D;
+    it._w = W + (tipo === 'frontal' ? 0 : 5); it._d = T;
     const g = new THREE.Group();
     // losa
     mesh(new THREE.BoxGeometry(W, 0.3, D), M.dark, g, 0, H - 0.15, z0 + D / 2);
@@ -83454,29 +83459,82 @@ def('mezzanine', {
     if (it.p.suelo === 'led') { led = ledFloorMat(Math.max(W, D)); mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), led, g, 0, H + 0.006, z0 + D / 2, false); }
     else mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), it.p.suelo === 'madera' ? M.wood : std(0x060608, 0.08, 0.6), g, 0, H + 0.005, z0 + D / 2);
     // pilares
-    const col = new GB(); for (let x = -W / 2 + 0.25; x <= W / 2 - 0.2; x += Math.max(2, (W - 0.5) / Math.max(1, Math.round(W / 5)))) { col.cyl(new V3(x, 0, z0 + D - 0.25), new V3(x, H - 0.3, z0 + D - 0.25), 0.14, 10); col.cyl(new V3(x, 0, z0 + 0.25), new V3(x, H - 0.3, z0 + 0.25), 0.14, 10); }
+    const col = new GB(); const nc = Math.max(1, Math.round(W / 5));
+    for (let k = 0; k <= nc; k++) { const x = -W / 2 + 0.25 + (W - 0.5) * k / nc; col.cyl(new V3(x, 0, zF - 0.25), new V3(x, H - 0.3, zF - 0.25), 0.14, 10); col.cyl(new V3(x, 0, z0 + 0.25), new V3(x, H - 0.3, z0 + 0.25), 0.14, 10); }
     mesh(col.build(), M.chrome, g);
-    // escalera
-    const st = new GB(), n = Math.round(H / 0.19), xs = sx * (W / 2 - 0.75);
-    for (let i = 0; i < n; i++) { const h = H * (i + 1) / n; bx(st, xs, h - 0.08, z0 + D + Ls - (i + 0.5) * Ls / n, 1.4, 0.16, Ls / n); }
-    mesh(st.build(), M.dark, g);
-    // barandilla de cristal con LED
-    const rail = new GB(), led2 = new GB(), seg = (x0, z0_, x1, z1_) => { const c = new V3((x0 + x1) / 2, H + 0.55, (z0_ + z1_) / 2), d = new V3(x1 - x0, 0, z1_ - z0_), L = d.length(); d.normalize(); const nrm = new V3(-d.z, 0, d.x); rail.box(c, d, AX.y, nrm, L, 1.0, 0.04); led2.box(c.clone().setY(H + 1.07), d, AX.y, nrm, L, 0.05, 0.06); };
-    const zF = z0 + D, xg0 = xs - sx * 0.7, xg1 = xs + sx * 0.7;
-    seg(-W / 2, z0, -W / 2, zF); seg(W / 2, z0, W / 2, zF);
-    if (sx > 0) seg(-W / 2, zF, xg0, zF); else seg(xg0, zF, W / 2, zF);
-    seg(xs + sx * 0.7, zF, xs + sx * 0.7, zF + Ls * 0.95);
-    mesh(rail.build(), M.glass, g);
-    const lm = glowMat(0xffffff, 3); mesh(led2.build(), lm, g, 0, 0, 0, false);
+    // barandillas: paneles de cristal verticales (también inclinados en la escalera) con LED arriba
+    const glass = [], ledL = new GB();
+    const panel = (a, b, hgt) => { // a,b: puntos de la base; panel vertical de altura hgt
+      glass.push(a.x, a.y, a.z, b.x, b.y, b.z, b.x, b.y + hgt, b.z, a.x, a.y, a.z, b.x, b.y + hgt, b.z, a.x, a.y + hgt, a.z);
+      ledL.cyl(new V3(a.x, a.y + hgt, a.z), new V3(b.x, b.y + hgt, b.z), 0.03, 5);
+    };
+    const rail = (x0, za, x1, zb) => panel(new V3(x0, H, za), new V3(x1, H, zb), 1.05);
+    const hole = (lo, hi, from, to, fn) => { if (lo > from) fn(from, lo); if (hi < to) fn(hi, to); };
+    const xs = sx * (W / 2 - 0.75);
+    // frente
+    if (tipo === 'frontal') hole(Math.min(xs - sx * 0.7, xs + sx * 0.7), Math.max(xs - sx * 0.7, xs + sx * 0.7), -W / 2, W / 2, (a, b) => rail(a, zF, b, zF));
+    else rail(-W / 2, zF, W / 2, zF);
+    // laterales (con hueco donde llega la escalera)
+    for (const side of [-1, 1]) {
+      const x = side * W / 2;
+      if (side === sx && tipo === 'caracol') hole(zF - 2.1, zF - 0.3, z0, zF, (a, b) => rail(x, a, x, b));
+      else if (side === sx && tipo === 'lateral') hole(z0, z0 + 1.3, z0, zF, (a, b) => rail(x, a, x, b));
+      else rail(x, z0, x, zF);
+    }
+    const stairs = new GB(); let surfSt = null, block = null;
+    if (tipo === 'frontal' || tipo === 'lateral') {
+      // tramo recto: frontal baja hacia la pista; lateral va pegado al costado de la entreplanta
+      const X = tipo === 'frontal' ? xs : sx * (W / 2 + 0.75), zTop = tipo === 'frontal' ? zF : z0, dir = 1;
+      for (let i = 0; i < nSt; i++) { const h = H * (nSt - i) / nSt; bx(stairs, X, h - 0.08, zTop + (i + 0.5) * Ls / nSt * dir, 1.4, 0.16, Ls / nSt); }
+      // zanca inclinada
+      stairs.box(new V3(X, H / 2 - 0.25, zTop + Ls / 2), AX.x, new V3(0, Ls, H).normalize(), new V3(0, -H, Ls).normalize(), 1.4, 0.3, Math.hypot(Ls, H));
+      // barandillas inclinadas a los dos lados, siguiendo la escalera
+      for (const e of [-0.72, 0.72]) {
+        if (tipo === 'lateral' && Math.sign(e) === -sx) { // lado pegado a la entreplanta: sólo donde ya no hay losa
+          if (Ls > D) panel(new V3(X + e, H * (1 - D / Ls), zTop + D), new V3(X + e, 0, zTop + Ls), 1.0);
+          continue;
+        }
+        panel(new V3(X + e, H, zTop), new V3(X + e, 0, zTop + Ls), 1.0);
+      }
+      surfSt = (lx, lz) => (Math.abs(lx - X) < 0.7 && lz >= zTop && lz <= zTop + Ls) ? H * (1 - (lz - zTop) / Ls) : null;
+      block = [X - 0.75, zTop, X + 0.75, zTop + Ls];
+    } else {
+      // caracol junto al costado: sale a la entreplanta mirando hacia dentro
+      const R = 1.15, cx = sx * (W / 2 + R + 0.05), cz = zF - 1.2, dA = TAU / 13;
+      const aEnd = sx > 0 ? Math.PI : 0, aStart = aEnd - (nSt - 1) * dA;
+      for (let i = 0; i < nSt; i++) {
+        const a = aStart + i * dA + dA / 2, h = H * (i + 1) / nSt, rd = new V3(Math.cos(a), 0, Math.sin(a)), tg = new V3(-rd.z, 0, rd.x);
+        stairs.box(new V3(cx + rd.x * 0.62, h - 0.05, cz + rd.z * 0.62), rd, AX.y, tg, 1.05, 0.1, 0.62);
+      }
+      stairs.cyl(new V3(cx, 0, cz), new V3(cx, H + 1.1, cz), 0.09, 12);
+      // pasamanos en hélice + LED
+      const hp = []; for (let k = 0; k <= nSt * 3; k++) { const f = k / (nSt * 3), a = aStart + f * nSt * dA; hp.push(new V3(cx + Math.cos(a) * R, H * Math.min(1, (f * nSt + 0.5) / nSt) + 0.95, cz + Math.sin(a) * R)); }
+      mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hp), nSt * 6, 0.035, 6, false), M.chrome, g);
+      const balu = new GB(); for (let i = 0; i < nSt; i += 1) { const a = aStart + (i + 0.5) * dA, h = H * (i + 1) / nSt; balu.cyl(new V3(cx + Math.cos(a) * R, h, cz + Math.sin(a) * R), new V3(cx + Math.cos(a) * R, h + 0.95, cz + Math.sin(a) * R), 0.012, 4); }
+      mesh(balu.build(), M.chrome, g);
+      neonTube(g, hp.map(p => p.clone().add(new V3(0, -0.06, 0))), 0.02, 0xffffff, 2).userData.led = true;
+      surfSt = (lx, lz, cy) => {
+        const dx = lx - cx, dz = lz - cz, r = Math.hypot(dx, dz); if (r > R + 0.05 || r < 0.15) return null;
+        let t = (Math.atan2(dz, dx) - aStart) / dA; t = ((t % 13) + 13) % 13;
+        let best = null; for (let k = 0; k < 6; k++) { const i = Math.floor(t + k * 13); if (i >= nSt) break; const h = H * (i + 1) / nSt; if (h <= (cy == null ? 0 : cy) + 0.65 && (best == null || h > best)) best = h; }
+        return best == null ? 0 : best;
+      };
+      block = [cx - R - 0.1, cz - R - 0.1, cx + R + 0.1, cz + R + 0.1];
+    }
+    mesh(stairs.build(), M.dark, g);
+    const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(glass, 3)); gg.computeVertexNormals();
+    mesh(gg, std(0x88aacc, 0.05, 0.2, { transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }), g, 0, 0, 0, false);
+    const lm = glowMat(0xffffff, 3); mesh(ledL.build(), lm, g, 0, 0, 0, false);
+    const tubes = []; g.traverse(m => { if (m.userData.led) tubes.push(m.material); });
     // focos bajo la losa
     const pts = []; for (let x = -W / 2 + 1; x < W / 2; x += 2) for (let z = z0 + 1; z < zF; z += 2) pts.push(new V3(x, H - 0.32, z));
-    const dl = bulbs(g, pts, 0.35, 0xffd8a8);
+    bulbs(g, pts, 0.35, 0xffd8a8);
     return {
       g, top: null,
-      surf(lx, lz) { if (lx > -W / 2 && lx < W / 2 && lz > z0 && lz < zF) return H; if (Math.abs(lx - xs) < 0.7 && lz >= zF && lz < zF + Ls) return H * (1 - (lz - zF) / Ls); return null; },
-      blocks: [[xs - 0.75, zF, xs + 0.75, zF + Ls]],
+      surf(lx, lz, cy) { if (lx > -W / 2 && lx < W / 2 && lz > z0 && lz < zF && (cy == null || cy > H - 0.7)) return H; return surfSt(lx, lz, cy); },
+      blocks: [block],
       crowd: [{ x0: -W / 2 + 0.5, x1: W / 2 - 0.5, z0: z0 + 0.6, z1: zF - 0.5, y: H, k: (it.p.aforo != null ? it.p.aforo : 70) / 100, yaw: 0 }],
-      update(S) { fixtureColor(it, S, 0, _col); lm.color.copy(_col).multiplyScalar(2.5 * S.master); if (led) ledFloorUpd(led, S); }
+      update(S) { fixtureColor(it, S, 0, _col); lm.color.copy(_col).multiplyScalar(2.5 * S.master); for (const t of tubes) t.color.copy(_col).multiplyScalar(2.5 * S.master); if (led) ledFloorUpd(led, S); }
     };
   }
 });
@@ -83829,7 +83887,7 @@ const Club = {
     let gy = 0;
     for (const [, o] of this.items) {
       if (o.R.top != null && this.inFootprint(o.it, x, z, 0)) gy = Math.max(gy, o.R.top);
-      if (o.R.surf) { const [lx, lz] = this.toLocal(o.it, x, z); const h = o.R.surf(lx, lz); if (h != null && h <= curY + 0.65) gy = Math.max(gy, h); }
+      if (o.R.surf) { const [lx, lz] = this.toLocal(o.it, x, z); const h = o.R.surf(lx, lz, curY); if (h != null && h <= curY + 0.65) gy = Math.max(gy, h); }
     }
     return gy;
   },
