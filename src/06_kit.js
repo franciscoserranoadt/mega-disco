@@ -30,9 +30,15 @@ function trussGB(gb, a, b, s) {
 function trussMesh(parent, pts, s) { const gb = new GB(); for (let i = 0; i < pts.length - 1; i++) trussGB(gb, pts[i], pts[i + 1], s); const m = mesh(gb.build(), M.truss, parent); return m; }
 
 // altura de montaje para objetos colgados
-function mountH(it, ctx, def) { if (it.p.h) return it.p.h; if (ctx.interior) return Math.max(2.5, ctx.ceil - 0.5); return def || 7; }
+function mountH(it, ctx, def) { if (it.p.h) return Math.min(it.p.h, ctx.interior ? ctx.ceil - 0.25 : 99); if (ctx.interior) return Math.max(2.5, ctx.ceil - (it.p.montaje === 'colgado' ? 0.8 : 0.27)); return def || 7; }
+const P_MOUNT = { k: 'montaje', n: 'Montaje', t: 'sel', o: [['techo', 'Empotrado en el techo (sin estructura)'], ['colgado', 'Colgado con estructura']], d: 'techo' };
 // soporte: varilla desde el techo (interior) o torre truss desde el suelo (exterior)
 function rig(g, it, ctx, H, wide) {
+  if (ctx.interior && (it.p.montaje || 'techo') === 'techo') { // pegado al techo: sólo una placa discreta
+    const gb = new GB(); bx(gb, 0, ctx.ceil - 0.02, 0, Math.max(0.5, wide || 0.5), 0.04, 0.5);
+    if (H < ctx.ceil - 0.6) gb.cyl(new V3(0, H, 0), new V3(0, ctx.ceil, 0), 0.012, 4);
+    mesh(gb.build(), M.black, g); return;
+  }
   if (ctx.interior && H > ctx.ceil - 2.5) { const gb = new GB(); gb.cyl(new V3(0, H, 0), new V3(0, ctx.ceil, 0), 0.03, 6); if (wide) bx(gb, 0, H + 0.12, 0, wide, 0.1, 0.1); mesh(gb.build(), M.dark, g); }
   else { trussMesh(g, [new V3(0, 0, 0), new V3(0, H + 0.15, 0)], 0.3); const gb = new GB(); bx(gb, 0, 0.03, 0, 0.8, 0.06, 0.8); if (wide) bx(gb, 0, H + 0.25, 0, wide, 0.1, 0.12); mesh(gb.build(), M.dark, g); }
 }

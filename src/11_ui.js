@@ -67,7 +67,7 @@ const CSS = `
 .chip{pointer-events:auto;background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:4px 10px;font-size:12px;line-height:1.3;backdrop-filter:blur(8px)}
 .help li{margin:6px 0;color:var(--tx)} .help b{color:var(--cy)}
 `;
-const LIVE_KEYS = new Set(['cmode', 'color2', 'mov', 'pan', 'tilt', 'vel', 'fx', 'dim', 'trig', 'lc', 'pat', 'act', 'dens', 'ang', 'cc', 'parp', 'luz', 'fxp', 'beng']);
+const LIVE_KEYS = new Set(['ldim', 'lcm', 'lcol', 'lcol2', 'lmov', 'lvel', 'lfx', 'llc', 'lpat', 'lact', 'lvel2', 'ldim2', 'sco2', 'sfire', 'cmode', 'color2', 'mov', 'pan', 'tilt', 'vel', 'fx', 'dim', 'trig', 'lc', 'pat', 'act', 'dens', 'ang', 'cc', 'parp', 'luz', 'fxp', 'beng']);
 const COLOR_REBUILD = new Set(['stilts', 'sofa', 'lamp', 'fairy', 'pergola', 'tree', 'balibed', 'umbrella', 'letters', 'dancers', 'led_dancers', 'gerb']);
 
 const UI = {

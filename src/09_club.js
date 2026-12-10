@@ -15,6 +15,7 @@ const AREA_PARAMS = [
   { k: 'haze', n: 'Humo ambiente', t: 'range', min: 0, max: 2, step: 0.1 },
   { k: 'trim', n: 'LED en paredes', t: 'sel', o: [['si', 'Sí'], ['no', 'No']], show: a => a.type === 'interior' }
 ];
+function movePool(style) { return ['chill'].includes(style) ? 'chill' : ['latino', 'reggaeton'].includes(style) ? 'latino' : ['edm', 'hardstyle', 'techno', 'dnb', 'trance'].includes(style) ? 'fuerte' : 'normal'; }
 const AREA_DEF = { type: 'interior', style: 'house', pal: 'neon', floor: 'madera', wall: 'negro', fence: 'ninguna', h: 8, aforo: 70, haze: 1, trim: 'si' };
 
 const Club = {
@@ -136,8 +137,39 @@ const Club = {
     o.mats.forEach(m => m.dispose()); o.screens.forEach(s => s.dispose());
     if (o.light) { o.light.intensity = 0; const p = World.pool.find(q => q.l === o.light); if (p) p.used = false; }
   },
+  // aberturas por las que pasa la gente (entre salas y hacia la calle)
+  computeNav() {
+    const A = this.data.areas, doors = this.data.items.filter(it => ITEMS[it.type] && ITEMS[it.type].door), O = [];
+    const inOther = (x, z, a) => { for (const b of A) if (b !== a && x > b.x && x < b.x + b.w && z > b.z && z < b.z + b.d) return b; return null; };
+    for (const a of A) {
+      const sides = [[a.x, a.z, 1, 0, a.w, 0, -1], [a.x, a.z + a.d, 1, 0, a.w, 0, 1], [a.x, a.z, 0, 1, a.d, -1, 0], [a.x + a.w, a.z, 0, 1, a.d, 1, 0]];
+      for (const [x0, z0, dx, dz, L, nx, nz] of sides) {
+        // vecinas
+        for (const b of A) {
+          if (b.id <= a.id) continue;
+          const bl = dx ? [b.x, b.x + b.w] : [b.z, b.z + b.d], bc = dx ? [b.z, b.z + b.d] : [b.x, b.x + b.w], line = dx ? z0 : x0, c0 = dx ? x0 : z0;
+          if (Math.abs(bc[0] - line) < 0.05 || Math.abs(bc[1] - line) < 0.05) { const lo = Math.max(c0, bl[0]), hi = Math.min(c0 + L, bl[1]); if (hi - lo > 0.5) { const m = (lo + hi) / 2; O.push({ a: a.id, b: b.id, x: dx ? m : x0, z: dx ? z0 : m, nx, nz }); } }
+        }
+        // puertas hacia fuera o hacia otra sala
+        for (const d of doors) {
+          const pa = dx ? d.x : d.z, pc = dx ? d.z : d.x, line = dx ? z0 : x0, c0 = dx ? x0 : z0;
+          if (Math.abs(pc - line) < 1.2 && pa > c0 && pa < c0 + L) { const x = dx ? pa : x0, z = dx ? z0 : pa; const b = inOther(x + nx, z + nz, a); if (!b) O.push({ a: a.id, b: 0, x, z, nx, nz }); }
+        }
+        // terrazas sin valla: se entra por cualquier lado
+        if (a.type === 'exterior' && a.fence === 'ninguna') { const x = x0 + dx * L / 2, z = z0 + dz * L / 2; if (!inOther(x + nx, z + nz, a)) O.push({ a: a.id, b: 0, x, z, nx, nz }); }
+      }
+    }
+    // si no hay ninguna entrada desde la calle, se abre una automática en la sala más cercana a la calle
+    this.autoEntrance = null;
+    if (A.length && !O.some(o => o.b === 0)) {
+      const a = A.slice().sort((p, q) => (q.z + q.d) - (p.z + p.d))[0];
+      for (const f of [0.5, 0.3, 0.7, 0.15, 0.85]) { const x = Math.round(a.x + a.w * f), z = a.z + a.d; if (!inOther(x, z + 1, a)) { this.autoEntrance = { id: a.id, x, z }; O.push({ a: a.id, b: 0, x, z, nx: 0, nz: 1 }); break; } }
+    }
+    this.openings = O;
+  },
   // paredes de todas las salas (dependen de vecinas y puertas)
   rebuildWalls() {
+    this.computeNav();
     const doors = this.data.items.filter(it => ITEMS[it.type] && ITEMS[it.type].door);
     for (const a of this.data.areas) {
       const o = this.areaObjs.get(a.id); if (!o) continue;
@@ -169,11 +201,13 @@ const Club = {
           const pa = d[along], pc = d[across], w = (d.p.ancho || 3);
           if (Math.abs(pc - line) < 1.2 && pa > c0 - 0.5 && pa < c0 + s.L + 0.5) holes.push([pa - w / 2 - c0, pa + w / 2 - c0]);
         }
+        const AE = this.autoEntrance; if (AE && AE.id === a.id && s.n.z === 1) holes.push([AE.x - 2.5 - c0, AE.x + 2.5 - c0]);
         holes.sort((p, q) => p[0] - q[0]);
         const segs = []; let cur = 0;
         for (const h of holes) { const h0 = clamp(h[0], 0, s.L), h1 = clamp(h[1], 0, s.L); if (h0 > cur + 0.05) segs.push([cur, h0, 0]); if (!ext && H > 3.6) segs.push([Math.max(cur, h0), h1, 1]); cur = Math.max(cur, h1); }
         if (cur < s.L - 0.05) segs.push([cur, s.L, 0]);
         const sg = new THREE.Group(); o.walls.add(sg); o.sides.push({ g: sg, n: s.n, h: H, k: 1 });
+        if (AE && AE.id === a.id && s.n.z === 1) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: Tex.text('ENTRADA', 512, 128, '900', '#00ff88', true), transparent: true, fog: false })); sp.scale.set(3.2, 0.8, 1); sp.position.set(AE.x, Math.min(H, 3.6) + 0.2, AE.z + 0.4); sg.add(sp); }
         const mat = ext ? (a.fence === 'seto' ? std(0x2a5a22, 0.9, 0, { flatShading: true }) : a.fence === 'cristal' ? M.glass : a.fence === 'madera' ? M.wood : std(0xf2efe8, 0.9)) : this.wallMat(a, s.L, H);
         o.mats.push(mat);
         for (const sgm of segs) {
@@ -223,6 +257,16 @@ const Club = {
     return ctx;
   },
   footprint(it) { const d = ITEMS[it.type]; return [it._w || d.w, it._d || d.d]; },
+  toLocal(it, x, z) { const dx = x - it.x, dz = z - it.z, c = Math.cos(-it.rot || 0), s = Math.sin(-it.rot || 0); return [dx * c + dz * s, -dx * s + dz * c]; },
+  // altura del suelo pisable en (x,z) para la vista cliente (escaleras, gradas, entreplantas)
+  surfAt(x, z, curY) {
+    let gy = 0;
+    for (const [, o] of this.items) {
+      if (o.R.top != null && this.inFootprint(o.it, x, z, 0)) gy = Math.max(gy, o.R.top);
+      if (o.R.surf) { const [lx, lz] = this.toLocal(o.it, x, z); const h = o.R.surf(lx, lz); if (h != null && h <= curY + 0.65) gy = Math.max(gy, h); }
+    }
+    return gy;
+  },
   inFootprint(it, x, z, m) { const [w, d] = this.footprint(it); const dx = x - it.x, dz = z - it.z, c = Math.cos(-it.rot), s = Math.sin(-it.rot); const lx = dx * c + dz * s, lz = -dx * s + dz * c; return Math.abs(lx) <= w / 2 + m && Math.abs(lz) <= d / 2 + m; },
   buildItem(it) {
     const d = ITEMS[it.type]; if (!d) return null;
@@ -274,7 +318,7 @@ const Club = {
   /* ---------- gente ---------- */
   rebuildPeople() {
     this.dirtyPeople = false;
-    People.clear();
+    People.clear(); People.crowd = []; People.patrol = [];
     const perf = this.performers = [];
     const aIdx = this.areaIndex = new Map(); let k = 1; for (const a of this.data.areas) aIdx.set(a.id, Math.min(15, k++));
     // gente de los objetos (DJ, gogós, camareros, clientes de barra…)
@@ -285,6 +329,7 @@ const Club = {
         _v.set(p.x, p.y || 0, p.z).applyMatrix4(g.matrixWorld);
         const i = People.add(Object.assign({}, p, { x: _v.x, y: _v.y, z: _v.z, yaw: (p.yaw || 0) + (o.it.rot || 0), area: ai }));
         ix.push(i);
+        if (p.patrol && i >= 0) People.patrol.push({ i, x: _v.x, z: _v.z, areaId: o.areaId });
         if (p.style === DANCE.dj || p.style === DANCE.gogo || p.style === DANCE.aereo || p.style === DANCE.robot && p.glow) perf.push(new V3(_v.x, _v.y + 1.3, _v.z));
       }
       if (o.R.onPeople) o.R.onPeople(ix);
@@ -313,30 +358,47 @@ const Club = {
           yaw = Math.atan2(best.x - x, best.z - z) + (r() - 0.5) * 0.6;
         }
         if (r() > w) continue;
-        let st = DANCE.club; const q = r();
-        if (chill) st = q < 0.45 ? DANCE.charla : q < 0.8 ? DANCE.latino : DANCE.club;
-        else if (a.style === 'reggaeton') st = q < 0.6 ? DANCE.latino : DANCE.club;
-        else if (a.style === 'hardstyle' || a.style === 'edm') st = q < 0.15 ? DANCE.shuffle : q < 0.3 ? DANCE.manos : DANCE.club;
-        else if (q < 0.07) st = DANCE.charla;
-        People.add({ x, z, yaw, style: st, area: aIdx.get(a.id), r });
+        const pool = CROWD_MOVES[movePool(a.style)], st = pool[Math.floor(r() * pool.length)];
+        const i = People.add({ x, z, yaw, style: st, area: aIdx.get(a.id), r });
+        if (i >= 0) People.crowd.push({ i, x, z, y: 0, yaw, areaId: a.id, pool: movePool(a.style) });
         placed++;
       }
     });
+    // público en entreplantas, gradas y tarimas
+    for (const [, o] of this.items) {
+      const cr = o.R.crowd; if (!cr) continue;
+      const a = this.areaById(o.areaId), r = rng(o.it.id * 31 + 7), pool = movePool(a ? a.style : this.data.ext.style), af = a ? a.aforo / 100 : 0.6;
+      for (const c of cr) {
+        const n = Math.floor((c.x1 - c.x0) * (c.z1 - c.z0) * 0.9 * c.k * Math.max(0.3, af) * Math.min(1, scale + 0.2));
+        for (let k = 0; k < n; k++) {
+          _v.set(c.x0 + r() * (c.x1 - c.x0), c.y, c.z0 + r() * (c.z1 - c.z0)).applyMatrix4(o.R.g.matrixWorld);
+          const yaw = (c.yaw == null ? r() * TAU : c.yaw + (r() - 0.5) * 0.8) + (o.it.rot || 0);
+          const st = CROWD_MOVES[pool][Math.floor(r() * CROWD_MOVES[pool].length)];
+          const i = People.add({ x: _v.x, y: _v.y, z: _v.z, yaw, style: st, area: aIdx.get(o.areaId) || 0, r });
+          if (i >= 0) People.crowd.push({ i, x: _v.x, z: _v.z, y: _v.y, yaw, areaId: o.areaId, pool, up: true });
+        }
+      }
+    }
     People.commit();
+    if (typeof Agents !== 'undefined') Agents.reset();
   },
   occupancy() {
     const blocks = [];
-    for (const [, o] of this.items) { const d = ITEMS[o.it.type]; if (d.block || d.stage) blocks.push(o.it); }
-    const walls = this.data.areas;
+    const rects = [];
+    for (const [, o] of this.items) {
+      const d = ITEMS[o.it.type]; if (d.block || d.stage) blocks.push(o.it);
+      if (o.R.blocks) for (const b of o.R.blocks) rects.push({ it: o.it, b });
+    }
     return (x, z) => {
       for (const it of blocks) if (this.inFootprint(it, x, z, 0.35)) return true;
+      for (const q of rects) { const [lx, lz] = this.toLocal(q.it, x, z); if (lx > q.b[0] - 0.3 && lx < q.b[2] + 0.3 && lz > q.b[1] - 0.3 && lz < q.b[3] + 0.3) return true; }
       return false;
     };
   },
   // ¿se puede estar en (x,z)? (vista cliente)
   walkable(x, z) {
     for (const [, o] of this.items) {
-      const d = ITEMS[o.it.type]; if (!d || !d.block || d.stage || (o.R.top != null && o.R.top <= 1.3)) continue;
+      const d = ITEMS[o.it.type]; if (!d || !d.block || d.stage || o.R.surf || (o.R.top != null && o.R.top <= 1.3)) continue;
       if (this.inFootprint(o.it, x, z, 0.25)) return false;
     }
     for (const [, o] of this.areaObjs) {

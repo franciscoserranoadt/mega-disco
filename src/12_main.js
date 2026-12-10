@@ -15,7 +15,7 @@ const Cam = {
       }
       const L = Club.data.lot; w.p.x = clamp(w.p.x, -L.w / 2 - 6, L.w / 2 + 6); w.p.z = clamp(w.p.z, -L.d / 2 - 6, L.d / 2 + 20);
       // altura: sube a escenarios/tarimas
-      let gy = 0; for (const [, o] of Club.items) if (o.R.top != null && Club.inFootprint(o.it, w.p.x, w.p.z, 0)) gy = Math.max(gy, o.R.top);
+      const gy = Club.surfAt(w.p.x, w.p.z, w.y || 0);
       w.y = lerp(w.y == null ? gy : w.y, gy, 1 - Math.exp(-dt * 8));
       const bob = (Math.abs(w.mv.x) + Math.abs(w.mv.y)) > 0.1 ? Math.sin(World.t * 9) * 0.03 : 0;
       c.position.set(w.p.x, 1.68 + w.y + bob, w.p.z);
@@ -70,7 +70,7 @@ const Cam = {
 const App = {
   mode: 'select', playing: false, slot: null, sel: null, selArea: null, heardArea: null,
   init() {
-    window.MD = { App, Club, Show, Cam, World, UI, People, FX, Sound, ITEMS, TEMPLATES, Saves, Fireworks };
+    window.MD = { Agents, App, Club, Show, Cam, World, UI, People, FX, Sound, ITEMS, TEMPLATES, Saves, Fireworks };
     const canvas = document.getElementById('gl');
     initMaterials();
     World.init(canvas); FX.init(World.scene); People.init(World.scene); Club.init(World.scene);
@@ -141,7 +141,7 @@ const App = {
     Show.party = false; Sound.setPlaying(false);
     Cam.mode = 'libre'; const L = data.lot; Cam.goal.set(0, 0, 0); Cam.target.set(0, 0, 0); Cam.goalDist = Cam.dist = Math.max(L.w, L.d) * 0.85; Cam.goalPhi = Cam.phi = 0.8; Cam.goalTheta = Cam.theta = 1.1;
     UI.hideMenu(); this.cancelTool(); this.deselect();
-    if (!data.areas.length) { this.grid.visible = true; setTimeout(() => { UI.openCat('area'); UI.toast('👉 Paso 1: crea tu primera sala. Elige un tamaño rápido o dibújala con el dedo', 6000); }, 500); }
+    if (!data.areas.length) { this.grid.visible = true; setTimeout(() => { if (Club.data.areas.length) return; UI.openCat('area'); UI.toast('👉 Paso 1: crea tu primera sala. Elige un tamaño rápido o dibújala con el dedo', 6000); }, 500); }
     this.save(true);
   },
   loadSlot(id) { const d = Saves.load(id); if (!d) return UI.toast('No se pudo cargar la partida'); this.startGame(d, id); UI.toast('📂 ' + esc(d.name)); },
@@ -392,6 +392,7 @@ const App = {
     if (this.playing) this.grid.visible = this.mode !== 'select' || Club.data.areas.length === 0;
     if (this.mode === 'place' && this.holoMat) this.holoMat.opacity = 0.3 + 0.15 * Math.sin(World.t * 5);
     Show.update(dt, this.heardArea);
+    Agents.update(dt);
     People.update(dt);
     FX.update(dt);
     Club.cutaway(World.camera.position, Cam.mode === 'cliente');

@@ -82085,6 +82085,10 @@ const Emit = {
     const c = _c.setRGB(0.9, 0.93, 1);
     for (let i = 0; i < 26; i++) { const s = 9 + Math.random() * 7; FX.smoke.emit(x, y, z, dir.x * s + (Math.random() - 0.5) * 2, dir.y * s + (Math.random() - 0.5) * 2, dir.z * s + (Math.random() - 0.5) * 2, c, 1.1 + Math.random() * 0.8, 0.6 + Math.random() * 0.5, -2, 2.2, 2.6, 0.7); }
   },
+  n2(x, y, z, dir) {
+    const c = _c.setRGB(0.92, 0.95, 1);
+    for (let i = 0; i < 14; i++) { const s = 10 + Math.random() * 8; FX.smoke.emit(x, y, z, dir.x * s + (Math.random() - 0.5) * 2.5, dir.y * s + (Math.random() - 0.5) * 1.5, dir.z * s + (Math.random() - 0.5) * 2.5, c, 2.2 + Math.random() * 1.5, 0.35 + Math.random() * 0.3, 2.5, 1.6, 1.5, 0.45); }
+  },
   flame(x, y, z, h, scale) {
     for (let i = 0; i < 11; i++) {
       const t = Math.random(), k = 0.32 + Math.random() * 0.12;
@@ -82105,7 +82109,9 @@ const Emit = {
 
 /* ===================== Gente: público, bailarines, DJ, camareros (instanciados + baile en GPU) ===================== */
 // estilos de baile
-const DANCE = { club: 0, manos: 1, gogo: 2, robot: 3, shuffle: 4, latino: 5, dj: 6, camarero: 7, charla: 8, aereo: 9, zancos: 10, sentado: 11 };
+const DANCE = { club: 0, manos: 1, gogo: 2, robot: 3, shuffle: 4, latino: 5, dj: 6, camarero: 7, charla: 8, aereo: 9, zancos: 10, sentado: 11, andar: 12, saltar: 13, giro: 14, ola: 15, pogo: 16, guardia: 17, pareja: 18, puno: 19, brazos: 20 };
+// estilos con los que baila el público (se van cambiando solos)
+const CROWD_MOVES = { normal: [0, 0, 0, 13, 15, 19, 20, 14, 1], fuerte: [0, 13, 16, 19, 1, 4, 15, 20], latino: [5, 5, 18, 14, 0, 8], chill: [8, 8, 5, 18, 0, 20] };
 const PEOPLE_VERT_HEAD = `
 attribute vec3 iShirt; attribute vec3 iPants; attribute vec3 iSkin; attribute vec3 iHair; attribute vec4 iMisc;
 attribute float aPart; attribute float aSlot;
@@ -82128,8 +82134,29 @@ void animate(vec3 p, vec3 n){
   float dip = 0.0, jump = 0.0, swayZ = 0.0, twist = 0.0, nod = 0.0;
   vec2 armA = vec2(-0.15, 0.12); // (rot X adelante, rot Z abrir)
   float legA = 0.0;
-  float handsUp = 0.0;
-  if (st < 0.5) {               // club
+  float handsUp = 0.0, spin = 0.0, drift = 1.0;
+  if (st > 11.5) {
+    drift = 0.0;
+    if (st < 12.5) {           // andar
+      float w = uTime * 7.0 + ph * 20.0; legA = 0.5 * sin(w) * side; armA = vec2(0.35 * sin(w) * side - 0.05, 0.1); dip = 0.03 * abs(cos(w)); nod = 0.03 * sin(w * 2.0);
+    } else if (st < 13.5) {    // saltar
+      jump = 0.32 * pow(max(sin(Pq*b), 0.0), 2.0) * e; armA = vec2(-2.6 - 0.3*bb, 0.3 + 0.2*hb*side); legA = -0.25*bb; drift = 1.0;
+    } else if (st < 14.5) {    // giro
+      spin = Pq*b*0.25 + ph*6.28; armA = vec2(-0.9, 1.1 + 0.3*bb); dip = 0.05*bb; drift = 1.0;
+    } else if (st < 15.5) {    // ola (brazos arriba de lado a lado)
+      armA = vec2(-2.8, 0.35 + 0.45*sin(Pq*b*0.5 + side*0.3)); swayZ = 0.16*sin(Pq*b*0.5); dip = 0.04*bb; drift = 1.0;
+    } else if (st < 16.5) {    // pogo
+      jump = 0.4 * pow(max(sin(Pq*b), 0.0), 3.0); nod = 0.35*bb; armA = vec2(-0.4 - 0.5*bb, 0.25); drift = 1.0;
+    } else if (st < 17.5) {    // guardia de seguridad
+      armA = vec2(0.28, 0.05); twist = 0.5*sin(uTime*0.35 + ph*10.0); nod = 0.05*sin(uTime*0.5);
+    } else if (st < 18.5) {    // pareja
+      armA = vec2(-1.0, -0.15 + 0.05*hb); swayZ = 0.1*sin(Pq*b*0.5); twist = 0.25*sin(Pq*b*0.25); dip = 0.04*bb; drift = 1.0;
+    } else if (st < 19.5) {    // puño al aire
+      armA = side > 0.0 ? vec2(-2.7 + 0.5*bb, 0.2) : vec2(-0.3, 0.15); dip = 0.06*bb; nod = 0.15*bb; drift = 1.0;
+    } else {                   // brazos (balanceo libre)
+      armA = vec2(-0.8 - 0.7*(0.5+0.5*sin(Pq*b + side*1.6)), 0.5 + 0.4*sin(Pq*b*0.5 - side)); swayZ = 0.1*hb; twist = 0.3*sin(Pq*b*0.25 + ph*5.0); dip = 0.06*bb; drift = 1.0;
+    }
+  } else if (st < 0.5) {               // club
     dip = 0.05*bb*e; swayZ = 0.06*hb*e; twist = 0.25*sin(Pq*b*0.25+ph*6.0)*e; nod = 0.12*bb*e;
     armA = vec2(-0.5 - 0.35*bb*e + side*0.2*hb, 0.18 + 0.1*hb*side);
     handsUp = dr;
@@ -82188,6 +82215,8 @@ void animate(vec3 p, vec3 n){
     q.y = q.y * (1.0 - dip/0.92);
   }
   q.y += jump;
+  if (spin != 0.0) { mat3 RS = rY(spin); q = RS * q; m = RS * m; }
+  if (drift > 0.0 && st < 5.5 || drift > 0.5 && st > 12.5) { q.x += sin(uTime*0.31 + ph*21.0) * 0.14 * e; q.z += cos(uTime*0.27 + ph*13.0) * 0.14 * e; }
   vec3 io = (instanceMatrix * vec4(0.0,0.0,0.0,1.0)).xyz;
   if (length(io.xz - uCam.xz) < 0.9 && abs(io.y + 1.6 - uCam.y) < 1.5) q *= 0.0;
   animP = q; animN = m;
@@ -82200,7 +82229,7 @@ const People = {
   init(scene) {
     this.max = [180, 420, 800, 1300][QN()];
     const geo = this.buildGeo();
-    const n = this.max;
+    const n = this.max; this.sc = new Float32Array(n);
     this.aShirt = new Float32Array(n * 3); this.aPants = new Float32Array(n * 3); this.aSkin = new Float32Array(n * 3); this.aHair = new Float32Array(n * 3); this.aMisc = new Float32Array(n * 4);
     geo.setAttribute('iShirt', new THREE.InstancedBufferAttribute(this.aShirt, 3)); geo.setAttribute('iPants', new THREE.InstancedBufferAttribute(this.aPants, 3));
     geo.setAttribute('iSkin', new THREE.InstancedBufferAttribute(this.aSkin, 3)); geo.setAttribute('iHair', new THREE.InstancedBufferAttribute(this.aHair, 3));
@@ -82280,11 +82309,13 @@ const People = {
     return i;
   },
   place(i, x, y, z, yaw, s) {
+    if (s == null) s = this.sc[i] || 1; else this.sc[i] = s;
     this._p.set(x, y, z); this._q.setFromAxisAngle(_up, yaw); this._s.set(s, s, s);
     this._m.compose(this._p, this._q, this._s); this.mesh.setMatrixAt(i, this._m);
   },
   setMatrix(i, m) { if (i >= 0 && i < this.n) { this.mesh.setMatrixAt(i, m); this.dirty = true; } },
-  setStyle(i, s) { if (i >= 0 && i < this.n) { this.aMisc[i * 4 + 1] = s; this.dirtyAttr = true; } },
+  setStyle(i, s) { if (i >= 0 && i < this.n && this.aMisc[i * 4 + 1] !== s) { this.aMisc[i * 4 + 1] = s; this.dirtyAttr = true; } },
+  styleOf(i) { return this.aMisc[i * 4 + 1]; },
   commit() {
     this.mesh.count = this.n; this.blob.count = this.n;
     this.mesh.instanceMatrix.needsUpdate = true;
@@ -82331,9 +82362,15 @@ function trussGB(gb, a, b, s) {
 function trussMesh(parent, pts, s) { const gb = new GB(); for (let i = 0; i < pts.length - 1; i++) trussGB(gb, pts[i], pts[i + 1], s); const m = mesh(gb.build(), M.truss, parent); return m; }
 
 // altura de montaje para objetos colgados
-function mountH(it, ctx, def) { if (it.p.h) return it.p.h; if (ctx.interior) return Math.max(2.5, ctx.ceil - 0.5); return def || 7; }
+function mountH(it, ctx, def) { if (it.p.h) return Math.min(it.p.h, ctx.interior ? ctx.ceil - 0.25 : 99); if (ctx.interior) return Math.max(2.5, ctx.ceil - (it.p.montaje === 'colgado' ? 0.8 : 0.27)); return def || 7; }
+const P_MOUNT = { k: 'montaje', n: 'Montaje', t: 'sel', o: [['techo', 'Empotrado en el techo (sin estructura)'], ['colgado', 'Colgado con estructura']], d: 'techo' };
 // soporte: varilla desde el techo (interior) o torre truss desde el suelo (exterior)
 function rig(g, it, ctx, H, wide) {
+  if (ctx.interior && (it.p.montaje || 'techo') === 'techo') { // pegado al techo: sólo una placa discreta
+    const gb = new GB(); bx(gb, 0, ctx.ceil - 0.02, 0, Math.max(0.5, wide || 0.5), 0.04, 0.5);
+    if (H < ctx.ceil - 0.6) gb.cyl(new V3(0, H, 0), new V3(0, ctx.ceil, 0), 0.012, 4);
+    mesh(gb.build(), M.black, g); return;
+  }
   if (ctx.interior && H > ctx.ceil - 2.5) { const gb = new GB(); gb.cyl(new V3(0, H, 0), new V3(0, ctx.ceil, 0), 0.03, 6); if (wide) bx(gb, 0, H + 0.12, 0, wide, 0.1, 0.1); mesh(gb.build(), M.dark, g); }
   else { trussMesh(g, [new V3(0, 0, 0), new V3(0, H + 0.15, 0)], 0.3); const gb = new GB(); bx(gb, 0, 0.03, 0, 0.8, 0.06, 0.8); if (wide) bx(gb, 0, H + 0.25, 0, wide, 0.1, 0.12); mesh(gb.build(), M.dark, g); }
 }
@@ -82509,10 +82546,10 @@ function neonTube(parent, pts, r, c, k) {
 const ITEMS = {};
 const CATS = [
   ['area', 'Salas', '🏛️'], ['escenario', 'Escenarios', '🎤'], ['pantalla', 'Pantallas', '📺'], ['luces', 'Luces', '💡'], ['laser', 'Láseres', '🟢'],
-  ['efectos', 'Efectos', '💨'], ['piro', 'Pirotecnia', '🎆'], ['baile', 'Bailarines', '💃'], ['barra', 'Barras y VIP', '🍸'],
+  ['efectos', 'Efectos', '💨'], ['piro', 'Pirotecnia', '🎆'], ['baile', 'Bailarines', '💃'], ['barra', 'Barras, VIP y servicios', '🍸'],
   ['deco', 'Decoración', '✨'], ['exterior', 'Exterior', '🌴'], ['estructura', 'Estructura', '🧱']
 ];
-function def(id, o) { o.id = id; o.params = o.params || []; ITEMS[id] = o; }
+function def(id, o) { o.id = id; o.params = o.params || []; if (o.hang && !o.params.some(p => p.k === 'montaje')) o.params = [...o.params, P_MOUNT]; ITEMS[id] = o; }
 const _col = new THREE.Color(), _col2 = new THREE.Color(), _dir = [0, 0], _v = new V3(), _v2 = new V3();
 
 // objeto con N cabezas móviles en fila
@@ -82807,7 +82844,7 @@ function laserItem(it, ctx, opt) {
   return {
     g, update(S) {
       const act = it.p.act || 'auto';
-      let on = act === 'siempre' ? 1 : act === 'drop' ? (S.sec === 'drop' ? 1 : 0) : (S.sec === 'drop' ? 1 : S.sec === 'build' ? 0.7 : S.sec === 'break' ? 0.25 : 0.5);
+      let on = act === 'off' ? 0 : act === 'siempre' ? 1 : act === 'drop' ? (S.sec === 'drop' ? 1 : 0) : (S.sec === 'drop' ? 1 : S.sec === 'build' ? 0.7 : S.sec === 'break' ? 0.25 : 0.5);
       if (!S.party) on *= 0.35;
       on *= (it.p.dim != null ? it.p.dim : 1) * S.master;
       if (S.sec === 'drop' && (it.p.pat || 'auto') === 'auto') on *= fract(S.beat * 2) < 0.7 ? 1 : 0.15;
@@ -82904,13 +82941,34 @@ function stageBase(g, W, D, H, it) {
   const top = mesh(new THREE.PlaneGeometry(W - 0.05, D - 0.05).rotateX(-Math.PI / 2), std(0x111114, 0.25, 0.4), g, 0, H + 0.005, 0); top.receiveShadow = true;
   return edgeStrip(g, W, H - 0.05, D / 2 + 0.02, it);
 }
+const P_STAGE_LIGHTS = [
+  { k: 'ldim', n: '💡 Luces del escenario: intensidad (0 = apagadas)', t: 'range', min: 0, max: 1.5, step: 0.05, d: 1 },
+  { k: 'lcm', n: '💡 Luces: color', t: 'sel', o: [['paleta', 'Paleta de la sala'], ['fijo', 'Color fijo'], ['dos', 'Dos colores'], ['arcoiris', 'Arcoíris']], d: 'paleta' },
+  { k: 'lcol', n: '💡 Luces: color 1', t: 'color', d: '#00e5ff', show: p => p.lcm === 'fijo' || p.lcm === 'dos' },
+  { k: 'lcol2', n: '💡 Luces: color 2', t: 'color', d: '#ff1fd1', show: p => p.lcm === 'dos' },
+  { k: 'lmov', n: '💡 Luces: movimiento', t: 'sel', o: MOVES, d: 'auto' },
+  { k: 'lvel', n: '💡 Luces: velocidad', t: 'range', min: 0.2, max: 3, step: 0.1, d: 1 },
+  { k: 'lfx', n: '💡 Luces: efecto', t: 'sel', o: [['auto', 'Auto (sigue la música)'], ['ninguno', 'Encendido fijo'], ['pulso', 'Pulso al ritmo'], ['estrobo', 'Estrobo'], ['chase', 'Persecución']], d: 'auto' }
+];
+const P_STAGE_FX = [
+  { k: 'llc', n: '🟢 Láseres: color', t: 'sel', o: LASER_COLORS, d: 'rgb' },
+  { k: 'lpat', n: '🟢 Láseres: figura', t: 'sel', o: LASER_PATS, d: 'auto' },
+  { k: 'lact', n: '🟢 Láseres: cuándo', t: 'sel', o: [['auto', 'Auto (más en el drop)'], ['siempre', 'Siempre'], ['drop', 'Solo en el drop'], ['off', 'Apagados']], d: 'auto' },
+  { k: 'lvel2', n: '🟢 Láseres: velocidad', t: 'range', min: 0.2, max: 3, step: 0.1, d: 1 },
+  { k: 'ldim2', n: '🟢 Láseres: intensidad', t: 'range', min: 0, max: 1.5, step: 0.05, d: 1 },
+  { k: 'sco2', n: '❄️ CO2 del escenario', t: 'sel', o: [['drop', 'Solo: en el drop'], ['manual', 'Solo con el botón'], ['off', 'Apagado']], d: 'drop' },
+  { k: 'sfire', n: '🔥 Llamas del escenario', t: 'sel', o: [['drop', 'Solo: en el drop'], ['manual', 'Solo con el botón'], ['off', 'Apagadas']], d: 'drop' }
+];
+// objeto "falso" con los ajustes de las luces de serie, para reutilizar los mismos motores
+function stageLightProxy(it, px) { px = px || { p: {}, idx: 0 }; const p = it.p; Object.assign(px.p, { cmode: p.lcm, color: p.lcol, color2: p.lcol2, mov: p.lmov, vel: p.lvel, fx: p.lfx, dim: p.ldim }); px.idx = it.idx || 0; return px; }
+function stageLaserProxy(it, px) { px = px || { id: it.id, p: { n: 16 } }; const p = it.p; Object.assign(px.p, { lc: p.llc, pat: p.lpat, act: p.lact, vel: p.lvel2, dim: p.ldim2 }); return px; }
 function stripUpd(m, it, S) { fixtureColor(it, S, 0, _col); m.color.copy(_col).multiplyScalar((1 + 2.5 * Math.pow(1 - fract(S.beat), 2)) * S.master); }
 def('stage_s', {
   cat: 'escenario', name: 'Escenario pequeño', icon: '🎤', w: 8, d: 5, block: true, stage: true, params: [...P_COLOR, { k: 'alto', n: 'Altura', t: 'range', min: 0.3, max: 2, step: 0.1, d: 0.8 }],
   build(it, ctx) { const g = new THREE.Group(), H = it.p.alto || 0.8; const s = stageBase(g, 8, 5, H, it); return { g, top: H, update(S) { stripUpd(s, it, S); } }; }
 });
 def('stage_l', {
-  cat: 'escenario', name: 'Escenario grande con truss', icon: '🎪', w: 14, d: 8, block: true, stage: true, params: [...P_COLOR, { k: 'alto', n: 'Altura', t: 'range', min: 0.5, max: 2.5, step: 0.1, d: 1.2 }, { k: 'luces', n: 'Luces en el truss', t: 'sel', o: [['si', 'Sí (6 beams)'], ['no', 'No']], d: 'si' }],
+  cat: 'escenario', name: 'Escenario grande con truss', icon: '🎪', w: 14, d: 8, block: true, stage: true, params: [...P_COLOR, { k: 'alto', n: 'Altura', t: 'range', min: 0.5, max: 2.5, step: 0.1, d: 1.2 }, { k: 'luces', n: 'Luces en el truss', t: 'sel', o: [['si', 'Sí (6 beams)'], ['no', 'No']], d: 'si' }, ...P_STAGE_LIGHTS],
   build(it, ctx) {
     const g = new THREE.Group(), H = it.p.alto || 1.2; const s = stageBase(g, 14, 8, H, it);
     const T = Math.min(ctx.interior ? ctx.ceil - 0.6 : 9, 9) - 0.2;
@@ -82919,17 +82977,18 @@ def('stage_l', {
     trussMesh(g, [new V3(-6.8, T, -3.6), new V3(-6.8, T, 3.6)], 0.4); trussMesh(g, [new V3(6.8, T, -3.6), new V3(6.8, T, 3.6)], 0.4);
     const heads = [];
     if (it.p.luces !== 'no') for (let i = 0; i < 6; i++) heads.push(new Head(g, -5 + i * 2, T - 0.25, 3.6, { spread: 0.022, soft: 1.3 }));
-    const scr = new Screen(g, 10, Math.min(5, T - H - 1.2), 0, H + 0.6 + Math.min(5, T - H - 1.2) / 2, -3.8, 'auto');
+    const scr = new Screen(g, 10, Math.min(5, T - H - 1.2), 0, H + 0.6 + Math.min(5, T - H - 1.2) / 2, -3.8, 'auto'); let lp = null;
     return {
       g, top: H, update(S) {
         stripUpd(s, it, S); scr.update(S, it);
-        heads.forEach((h, i) => { headMove(it, S, i, 6, _dir); h.aim(_dir[0], _dir[1]); fixtureColor(it, S, i, _col); h.render(_col, fxInten(it, S, i) * 1.2, S); });
+        lp = stageLightProxy(it, lp);
+        heads.forEach((h, i) => { headMove(lp, S, i, 6, _dir); h.aim(_dir[0], _dir[1]); fixtureColor(lp, S, i, _col); h.render(_col, fxInten(lp, S, i) * 1.2, S); });
       }, dispose() { heads.forEach(h => h.dispose()); scr.dispose(); }
     };
   }
 });
 def('stage_mega', {
-  cat: 'escenario', name: 'Megaescenario festival', icon: '🏟️', w: 26, d: 12, block: true, stage: true, params: [...P_COLOR, { k: 'alto', n: 'Altura', t: 'range', min: 1, max: 3, step: 0.1, d: 1.8 }, { k: 'scr', n: 'Pantallas', t: 'sel', o: SCREEN_MODES, d: 'auto' }],
+  test: 1, desc: 'Escenario de festival con pantallas, 16 cabezas móviles, 2 láseres, CO2 y llamas. Todo se configura abajo. ▶ Probar dispara el CO2 y las llamas.', cat: 'escenario', name: 'Megaescenario festival', icon: '🏟️', w: 26, d: 12, block: true, stage: true, params: [...P_COLOR, { k: 'alto', n: 'Altura', t: 'range', min: 1, max: 3, step: 0.1, d: 1.8 }, { k: 'scr', n: 'Pantallas', t: 'sel', o: SCREEN_MODES, d: 'auto' }, ...P_STAGE_LIGHTS, ...P_STAGE_FX],
   build(it, ctx) {
     const g = new THREE.Group(), H = it.p.alto || 1.8, W = 26, D = 12;
     const s = stageBase(g, W, D, H, it);
@@ -82953,7 +83012,8 @@ def('stage_mega', {
     for (let i = 0; i < 10; i++) heads.push(new Head(g, -11 + i * 22 / 9, TH - 0.3, 5.5, { spread: 0.02, soft: 1.3 }));
     for (let i = 0; i < 6; i++) heads.push(new Head(g, -10 + i * 4, TH * 0.66 - 0.25, 5.5, { spread: 0.18, soft: 2.4, wash: true }));
     // láseres en el frente del escenario
-    const lasers = [-9, 9].map(x => { const L = laserItem({ p: { lc: 'rgb', pat: 'auto', n: 16, act: 'auto' }, id: it.id }, { interior: false, ceil: 30 }, { floor: true, n: 16 }); L.g.position.set(x, H, D / 2 - 0.6); g.add(L.g); return L; });
+    let lp = null; const lz = stageLaserProxy(it);
+    const lasers = [-9, 9].map(x => { const L = laserItem(lz, { interior: false, ceil: 30 }, { floor: true, n: 16 }); L.g.position.set(x, H, D / 2 - 0.6); g.add(L.g); return L; });
     // chorros de CO2 y llamas integrados
     const fx = [];
     for (const x of [-12, -6, 6, 12]) fx.push({ x, k: 'co2' }); for (const x of [-9, -3, 3, 9]) fx.push({ x, k: 'flame' });
@@ -82962,11 +83022,13 @@ def('stage_mega', {
       g, top: H, people: [{ x: 0, y: H + 1.2, z: -0.9, yaw: 0, style: DANCE.dj, shirt: '#111111' }, { x: -8, y: H, z: 3, yaw: 0, style: DANCE.gogo }, { x: 8, y: H, z: 3, yaw: 0, style: DANCE.gogo }],
       update(S, dt) {
         stripUpd(s, it, S); djF.update(S, it); s1.update(S, it); s2.update(S, it); s3.update(S, it);
-        heads.forEach((h, i) => { const n = i < 10 ? 10 : 6; headMove(it, S, i < 10 ? i : i - 10, n, _dir); h.aim(_dir[0], _dir[1]); fixtureColor(it, S, i, _col); h.render(_col, fxInten(it, S, i) * (i < 10 ? 1.3 : 0.9), S); });
+        lp = stageLightProxy(it, lp); stageLaserProxy(it, lz);
+        heads.forEach((h, i) => { const n = i < 10 ? 10 : 6; headMove(lp, S, i < 10 ? i : i - 10, n, _dir); h.aim(_dir[0], _dir[1]); fixtureColor(lp, S, i, _col); h.render(_col, fxInten(lp, S, i) * (i < 10 ? 1.3 : 0.9), S); });
         lasers.forEach(L => L.update(S));
         g.updateWorldMatrix(true, false);
-        if (S.ev.drop || S.manual.co2 || (S.sec === 'drop' && S.ev.bar && S.secI % 8 === 4)) for (const f of fx) if (f.k === 'co2') { o.set(f.x, H, D / 2 - 0.4).applyMatrix4(g.matrixWorld); Emit.co2(o.x, o.y, o.z, _up); if (f.x === -12) Sound.co2(); }
-        if (S.ev.drop || S.manual.flame || (S.sec === 'drop' && S.ev.beat && Math.floor(S.beat) % 4 === 0 && S.secI < 8)) for (const f of fx) if (f.k === 'flame') { f.t = 0.6; if (f.x === -9) Sound.flame(); }
+        const c2m = it.p.sco2 || 'drop', fim = it.p.sfire || 'drop';
+        if (c2m !== 'off' && (S.manual.co2 || it._test > 0 || (c2m === 'drop' && S.party && (S.ev.drop || (S.sec === 'drop' && S.ev.bar && S.secI % 8 === 4))))) for (const f of fx) if (f.k === 'co2') { o.set(f.x, H, D / 2 - 0.4).applyMatrix4(g.matrixWorld); Emit.co2(o.x, o.y, o.z, _up); if (f.x === -12) Sound.co2(); }
+        if (fim !== 'off' && (S.manual.flame || (it._test > 0 && it._test--) || (fim === 'drop' && S.party && (S.ev.drop || (S.sec === 'drop' && S.ev.beat && Math.floor(S.beat) % 4 === 0 && S.secI < 8))))) for (const f of fx) if (f.k === 'flame') { f.t = 0.6; if (f.x === -9) Sound.flame(); }
         for (const f of fx) if (f.t > 0) { f.t -= dt; o.set(f.x, H, D / 2 - 0.4).applyMatrix4(g.matrixWorld); Emit.flame(o.x, o.y, o.z, 6, 1.3); S.fire = Math.max(S.fire, 1); }
       }, dispose() { heads.forEach(h => h.dispose()); lasers.forEach(L => L.dispose()); [djF, s1, s2, s3].forEach(x => x.dispose()); }
     };
@@ -83011,7 +83073,7 @@ def('riser', {
     let led = null;
     if (it.p.mat === 'led') { led = ledFloorMat(s); mesh(new THREE.PlaneGeometry(s, s).rotateX(-Math.PI / 2), led, g, 0, H + 0.01, 0, false); }
     else mesh(new THREE.PlaneGeometry(s, s).rotateX(-Math.PI / 2), it.p.mat === 'madera' ? M.wood : std(0x0c0c0c, 0.12, 0.5), g, 0, H + 0.005, 0);
-    return { g, top: H, update(S) { if (led) ledFloorUpd(led, S); } };
+    return { g, top: H, crowd: [{ x0: -s / 2 + 0.4, x1: s / 2 - 0.4, z0: -s / 2 + 0.4, z1: s / 2 - 0.4, y: H, k: 0.6, yaw: null }], update(S) { if (led) ledFloorUpd(led, S); } };
   }
 });
 function ledFloorMat(s) {
@@ -83212,7 +83274,7 @@ def('firedancer', {
 
 /* ---------- Barras y VIP ---------- */
 function bottles(gb, x0, x1, y, z, r) { const rr = r || Math.random; for (let x = x0; x < x1; x += 0.16 + rr() * 0.06) { const h = 0.25 + rr() * 0.12; gb.cyl(new V3(x, y, z), new V3(x, y + h, z), 0.04, 6); gb.cyl(new V3(x, y + h, z), new V3(x, y + h + 0.1, z), 0.015, 4); } }
-def('bar', {
+def('bar', { poi: true,
   cat: 'barra', name: 'Barra de bar', icon: '🍸', w: 8, d: 3, block: true, params: [...P_COLOR, { k: 'len', n: 'Largo', t: 'range', min: 3, max: 20, step: 1, d: 8 }, { k: 'mat', n: 'Acabado', t: 'sel', o: [['negro', 'Negro brillo'], ['madera', 'Madera'], ['marmol', 'Mármol'], ['led', 'Frontal LED']], d: 'negro' }],
   build(it, ctx) {
     const g = new THREE.Group(), L = it.p.len || 8; it._w = L;
@@ -83231,7 +83293,7 @@ def('bar', {
     return { g, people: ppl, update(S) { fixtureColor(it, S, 0, _col); strip.color.copy(_col).multiplyScalar(3 * S.master); back.color.copy(_col).multiplyScalar(0.5 + 0.3 * Math.pow(1 - fract(S.beat), 2)); if (scr) scr.update(S, it); }, dispose() { if (scr) scr.dispose(); } };
   }
 });
-def('bar_round', {
+def('bar_round', { poi: true,
   cat: 'barra', name: 'Barra circular', icon: '🍹', w: 7, d: 7, block: true, params: [...P_COLOR],
   build(it, ctx) {
     const g = new THREE.Group(), R = 2.6;
@@ -83269,8 +83331,8 @@ def('vip', {
 def('sofa', { cat: 'barra', name: 'Sofá chester', icon: '🛋️', w: 3, d: 1, block: true, params: [{ k: 'color', n: 'Color', t: 'color', d: '#3a1d14' }], build(it) { const g = new THREE.Group(), m = std(it.p.color || '#3a1d14', 0.45); const gb = new GB(); bx(gb, 0, 0.22, 0, 2.6, 0.44, 0.9); bx(gb, 0, 0.7, -0.38, 2.6, 0.6, 0.18); bx(gb, -1.25, 0.55, 0, 0.18, 0.35, 0.9); bx(gb, 1.25, 0.55, 0, 0.18, 0.35, 0.9); mesh(gb.build(), m, g); return { g, people: [{ x: -0.6, y: 0, z: 0.05, yaw: 0, style: DANCE.sentado }, { x: 0.6, y: 0, z: 0.05, yaw: 0, style: DANCE.sentado }] }; } });
 def('hightable', { cat: 'barra', name: 'Mesa alta con gente', icon: '🍻', w: 2, d: 2, block: true, params: [], build(it) { const g = new THREE.Group(); const gb = new GB(); gb.cyl(new V3(0, 0, 0), new V3(0, 1.05, 0), 0.05, 8); mesh(gb.build(), M.metal, g); mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.04, 20), M.black, g, 0, 1.07, 0); mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.03, 16), M.metal, g, 0, 0.015, 0); const ppl = []; for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + 0.4; ppl.push({ x: Math.sin(a) * 0.75, y: 0, z: Math.cos(a) * 0.75, yaw: a + Math.PI, style: DANCE.charla }); } return { g, people: ppl }; } });
 def('rope', { cat: 'barra', name: 'Cordón VIP', icon: '🎗️', w: 3, d: 1, params: [], build(it) { const g = new THREE.Group(); const gb = new GB(); for (const x of [-1.5, 0, 1.5]) { gb.cyl(new V3(x, 0, 0), new V3(x, 0.95, 0), 0.03, 8); gb.cyl(new V3(x, 0, 0), new V3(x, 0.03, 0), 0.17, 12); } mesh(gb.build(), M.gold, g); for (const [a, b] of [[-1.5, 0], [0, 1.5]]) neonTube(g, [new V3(a, 0.88, 0), new V3((a + b) / 2, 0.62, 0), new V3(b, 0.88, 0)], 0.025, 0x8a0a1a, 0.4); return { g }; } });
-def('cloak', { cat: 'barra', name: 'Guardarropa', icon: '🧥', w: 4, d: 2, block: true, params: [], build(it) { const g = new THREE.Group(); mesh(new THREE.BoxGeometry(4, 1.05, 0.5), M.wood, g, 0, 0.52, 0.6); const gb = new GB(); gb.cyl(new V3(-1.8, 1.8, -0.5), new V3(1.8, 1.8, -0.5), 0.02, 6); mesh(gb.build(), M.metal, g); const cl = new GB(); const r = rng(it.id); for (let x = -1.7; x < 1.7; x += 0.18) { cl.box(new V3(x, 1.3, -0.5), AX.x, AX.y, AX.z, 0.08, 0.9, 0.5); } const cm = mesh(cl.build(), std(0x2a2a34, 0.9), g); const sign = mesh(new THREE.PlaneGeometry(2, 0.5), new THREE.MeshBasicMaterial({ map: Tex.text('GUARDARROPA', 512, 128, '900', '#ffffff', true), transparent: true }), g, 0, 2.6, -0.4, false); return { g, people: [{ x: 0, y: 0, z: 0.05, yaw: 0, style: DANCE.charla, shirt: '#111' }] }; } });
-def('wc', { cat: 'barra', name: 'Aseos', icon: '🚻', w: 5, d: 4, block: true, params: [], build(it, ctx) { const g = new THREE.Group(), H = Math.min(3, ctx.interior ? ctx.ceil : 3); mesh(new THREE.BoxGeometry(5, H, 4), std(0x22222a, 0.6), g, 0, H / 2, 0); const tiles = Tex.get('tiles'); mesh(new THREE.PlaneGeometry(4.8, H - 0.4), std(0xffffff, 0.3, 0, { map: tiles }), g, 0, H / 2, 2.01); mesh(new THREE.BoxGeometry(1, 2.1, 0.06), std(0x3a2a20, 0.6), g, -1.2, 1.05, 2.03); mesh(new THREE.BoxGeometry(1, 2.1, 0.06), std(0x3a2a20, 0.6), g, 1.2, 1.05, 2.03); mesh(new THREE.PlaneGeometry(2.2, 0.55), new THREE.MeshBasicMaterial({ map: Tex.text('ASEOS 🚻', 512, 128, '900', '#00e5ff', true), transparent: true }), g, 0, H - 0.4, 2.05, false); return { g }; } });
+def('cloak', { poi: true, cat: 'barra', name: 'Guardarropa', icon: '🧥', w: 4, d: 2, block: true, params: [], build(it) { const g = new THREE.Group(); mesh(new THREE.BoxGeometry(4, 1.05, 0.5), M.wood, g, 0, 0.52, 0.6); const gb = new GB(); gb.cyl(new V3(-1.8, 1.8, -0.5), new V3(1.8, 1.8, -0.5), 0.02, 6); mesh(gb.build(), M.metal, g); const cl = new GB(); const r = rng(it.id); for (let x = -1.7; x < 1.7; x += 0.18) { cl.box(new V3(x, 1.3, -0.5), AX.x, AX.y, AX.z, 0.08, 0.9, 0.5); } const cm = mesh(cl.build(), std(0x2a2a34, 0.9), g); const sign = mesh(new THREE.PlaneGeometry(2, 0.5), new THREE.MeshBasicMaterial({ map: Tex.text('GUARDARROPA', 512, 128, '900', '#ffffff', true), transparent: true }), g, 0, 2.6, -0.4, false); return { g, people: [{ x: 0, y: 0, z: 0.05, yaw: 0, style: DANCE.charla, shirt: '#111' }] }; } });
+def('wc', { poi: true, cat: 'barra', name: 'Aseos', icon: '🚻', w: 5, d: 4, block: true, params: [], build(it, ctx) { const g = new THREE.Group(), H = Math.min(3, ctx.interior ? ctx.ceil : 3); mesh(new THREE.BoxGeometry(5, H, 4), std(0x22222a, 0.6), g, 0, H / 2, 0); const tiles = Tex.get('tiles'); mesh(new THREE.PlaneGeometry(4.8, H - 0.4), std(0xffffff, 0.3, 0, { map: tiles }), g, 0, H / 2, 2.01); mesh(new THREE.BoxGeometry(1, 2.1, 0.06), std(0x3a2a20, 0.6), g, -1.2, 1.05, 2.03); mesh(new THREE.BoxGeometry(1, 2.1, 0.06), std(0x3a2a20, 0.6), g, 1.2, 1.05, 2.03); mesh(new THREE.PlaneGeometry(2.2, 0.55), new THREE.MeshBasicMaterial({ map: Tex.text('ASEOS 🚻', 512, 128, '900', '#00e5ff', true), transparent: true }), g, 0, H - 0.4, 2.05, false); return { g }; } });
 def('ticket', {
   cat: 'barra', name: 'Taquilla y cola de entrada', icon: '🎟️', w: 3, d: 3, block: true, params: [{ k: 'cola', n: 'Gente en la cola', t: 'range', min: 0, max: 40, step: 1, d: 16 }],
   build(it) {
@@ -83377,6 +83439,131 @@ def('sign', {
   }
 });
 
+/* ---------- Alturas: entreplantas y gradas ---------- */
+def('mezzanine', {
+  cat: 'estructura', name: 'Entreplanta / balcón', icon: '🏢', w: 10, d: 10, desc: 'Un segundo nivel con barandilla y escalera. El público sube y baila arriba; debajo también cabe gente.',
+  params: [{ k: 'ancho', n: 'Ancho', t: 'range', min: 4, max: 40, step: 1, d: 10 }, { k: 'fondo', n: 'Fondo', t: 'range', min: 3, max: 20, step: 1, d: 5 }, { k: 'alto', n: 'Altura', t: 'range', min: 2.5, max: 10, step: 0.5, d: 3.5 }, { k: 'esc', n: 'Escalera', t: 'sel', o: [['der', 'A la derecha'], ['izq', 'A la izquierda']], d: 'der' }, { k: 'suelo', n: 'Suelo', t: 'sel', o: [['cristal', 'Negro brillo'], ['madera', 'Madera'], ['led', 'Suelo LED']], d: 'cristal' }, { k: 'aforo', n: 'Público arriba (%)', t: 'range', min: 0, max: 100, step: 5, d: 70 }, ...P_COLOR],
+  build(it, ctx) {
+    const W = it.p.ancho || 10, D = it.p.fondo || 5, H = Math.min(it.p.alto || 3.5, ctx.interior ? ctx.ceil - 2.2 : 20);
+    const Ls = Math.max(2.5, H / 0.19 * 0.28), T = D + Ls, z0 = -T / 2, sx = (it.p.esc === 'izq' ? -1 : 1);
+    it._w = W; it._d = T;
+    const g = new THREE.Group();
+    // losa
+    mesh(new THREE.BoxGeometry(W, 0.3, D), M.dark, g, 0, H - 0.15, z0 + D / 2);
+    let led = null;
+    if (it.p.suelo === 'led') { led = ledFloorMat(Math.max(W, D)); mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), led, g, 0, H + 0.006, z0 + D / 2, false); }
+    else mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), it.p.suelo === 'madera' ? M.wood : std(0x060608, 0.08, 0.6), g, 0, H + 0.005, z0 + D / 2);
+    // pilares
+    const col = new GB(); for (let x = -W / 2 + 0.25; x <= W / 2 - 0.2; x += Math.max(2, (W - 0.5) / Math.max(1, Math.round(W / 5)))) { col.cyl(new V3(x, 0, z0 + D - 0.25), new V3(x, H - 0.3, z0 + D - 0.25), 0.14, 10); col.cyl(new V3(x, 0, z0 + 0.25), new V3(x, H - 0.3, z0 + 0.25), 0.14, 10); }
+    mesh(col.build(), M.chrome, g);
+    // escalera
+    const st = new GB(), n = Math.round(H / 0.19), xs = sx * (W / 2 - 0.75);
+    for (let i = 0; i < n; i++) { const h = H * (i + 1) / n; bx(st, xs, h - 0.08, z0 + D + Ls - (i + 0.5) * Ls / n, 1.4, 0.16, Ls / n); }
+    mesh(st.build(), M.dark, g);
+    // barandilla de cristal con LED
+    const rail = new GB(), led2 = new GB(), seg = (x0, z0_, x1, z1_) => { const c = new V3((x0 + x1) / 2, H + 0.55, (z0_ + z1_) / 2), d = new V3(x1 - x0, 0, z1_ - z0_), L = d.length(); d.normalize(); const nrm = new V3(-d.z, 0, d.x); rail.box(c, d, AX.y, nrm, L, 1.0, 0.04); led2.box(c.clone().setY(H + 1.07), d, AX.y, nrm, L, 0.05, 0.06); };
+    const zF = z0 + D, xg0 = xs - sx * 0.7, xg1 = xs + sx * 0.7;
+    seg(-W / 2, z0, -W / 2, zF); seg(W / 2, z0, W / 2, zF);
+    if (sx > 0) seg(-W / 2, zF, xg0, zF); else seg(xg0, zF, W / 2, zF);
+    seg(xs + sx * 0.7, zF, xs + sx * 0.7, zF + Ls * 0.95);
+    mesh(rail.build(), M.glass, g);
+    const lm = glowMat(0xffffff, 3); mesh(led2.build(), lm, g, 0, 0, 0, false);
+    // focos bajo la losa
+    const pts = []; for (let x = -W / 2 + 1; x < W / 2; x += 2) for (let z = z0 + 1; z < zF; z += 2) pts.push(new V3(x, H - 0.32, z));
+    const dl = bulbs(g, pts, 0.35, 0xffd8a8);
+    return {
+      g, top: null,
+      surf(lx, lz) { if (lx > -W / 2 && lx < W / 2 && lz > z0 && lz < zF) return H; if (Math.abs(lx - xs) < 0.7 && lz >= zF && lz < zF + Ls) return H * (1 - (lz - zF) / Ls); return null; },
+      blocks: [[xs - 0.75, zF, xs + 0.75, zF + Ls]],
+      crowd: [{ x0: -W / 2 + 0.5, x1: W / 2 - 0.5, z0: z0 + 0.6, z1: zF - 0.5, y: H, k: (it.p.aforo != null ? it.p.aforo : 70) / 100, yaw: 0 }],
+      update(S) { fixtureColor(it, S, 0, _col); lm.color.copy(_col).multiplyScalar(2.5 * S.master); if (led) ledFloorUpd(led, S); }
+    };
+  }
+});
+def('tiers', {
+  cat: 'estructura', name: 'Gradas de baile (varias alturas)', icon: '📶', w: 10, d: 5, desc: 'Plataformas escalonadas para que el público baile a varias alturas mirando al escenario.',
+  params: [{ k: 'ancho', n: 'Ancho', t: 'range', min: 4, max: 40, step: 1, d: 10 }, { k: 'n', n: 'Niveles', t: 'range', min: 2, max: 6, step: 1, d: 3 }, { k: 'paso', n: 'Altura de cada nivel', t: 'range', min: 0.3, max: 1.2, step: 0.1, d: 0.5 }, { k: 'aforo', n: 'Público (%)', t: 'range', min: 0, max: 100, step: 5, d: 80 }, ...P_COLOR],
+  build(it) {
+    const W = it.p.ancho || 10, n = it.p.n || 3, P = it.p.paso || 0.5, Dp = 1.8, T = n * Dp; it._w = W; it._d = T;
+    const g = new THREE.Group(), gb = new GB(), lg = new GB();
+    for (let i = 0; i < n; i++) { const h = (i + 1) * P, zc = T / 2 - (i + 0.5) * Dp; bx(gb, 0, h / 2, zc, W, h, Dp); lg.box(new V3(0, h - 0.04, zc + Dp / 2 + 0.01), AX.x, AX.y, AX.z, W, 0.04, 0.02); }
+    mesh(gb.build(), std(0x0b0b0e, 0.2, 0.4), g);
+    const lm = glowMat(0xffffff, 3); mesh(lg.build(), lm, g, 0, 0, 0, false);
+    const crowd = []; for (let i = 0; i < n; i++) crowd.push({ x0: -W / 2 + 0.4, x1: W / 2 - 0.4, z0: T / 2 - (i + 1) * Dp + 0.4, z1: T / 2 - i * Dp - 0.4, y: (i + 1) * P, k: (it.p.aforo != null ? it.p.aforo : 80) / 100, yaw: 0 });
+    return {
+      g, crowd, surf(lx, lz) { if (Math.abs(lx) > W / 2 || Math.abs(lz) > T / 2) return null; const i = Math.min(n - 1, Math.floor((T / 2 - lz) / Dp)); return (i + 1) * P; },
+      update(S) { fixtureColor(it, S, 0, _col); lm.color.copy(_col).multiplyScalar((1 + 2 * Math.pow(1 - fract(S.beat), 2)) * S.master); }
+    };
+  }
+});
+/* ---------- Techo ---------- */
+def('n2', {
+  cat: 'efectos', name: 'Cañón de nitrógeno (techo)', icon: '🌨️', w: 1, d: 1, hang: true, test: 1, desc: 'Va en el techo y dispara un chorro helado de nitrógeno hacia abajo que se esparce por la pista.',
+  params: [P_TRIG, { k: 'dur', n: 'Duración (s)', t: 'range', min: 0.5, max: 4, step: 0.5, d: 1.5 }, { k: 'ang', n: 'Ángulo', t: 'range', min: -45, max: 45, step: 5, d: 0 }],
+  build(it, ctx) {
+    const g = new THREE.Group(), H = mountH(it, ctx, 7); rig(g, it, ctx, H, 0.5);
+    const nz = new THREE.Group(); nz.position.y = H - 0.1; nz.rotation.z = (it.p.ang || 0) * DEG; g.add(nz);
+    mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.35, 12), M.metal, nz, 0, 0, 0); mesh(new THREE.CylinderGeometry(0.06, 0.1, 0.35, 10), M.chrome, nz, 0, -0.33, 0);
+    let t = 0; const o = new V3(), d = new V3();
+    return { g, update(S, dt) { if (trigFire(it, S, 'co2')) { if (t <= 0) Sound.co2(); t = it.p.trig === 'siempre' ? 0.06 : (it.p.dur || 1.5); } if (t > 0) { t -= dt; nz.updateWorldMatrix(true, false); o.set(0, -0.5, 0).applyMatrix4(nz.matrixWorld); d.set(0, -1, 0).transformDirection(nz.matrixWorld); Emit.n2(o.x, o.y, o.z, d); } } };
+  }
+});
+def('led_ceiling', {
+  cat: 'pantalla', name: 'Techo LED', icon: '🟦', w: 10, d: 8, hang: true, desc: 'Pantalla gigante en el techo mirando hacia la pista.',
+  params: [{ k: 'mode', n: 'Contenido', t: 'sel', o: SCREEN_MODES, d: 'auto' }, { k: 'sw', n: 'Ancho', t: 'range', min: 2, max: 40, step: 1, d: 10 }, { k: 'sd', n: 'Fondo', t: 'range', min: 2, max: 40, step: 1, d: 8 }, { k: 'h', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 25, step: 0.5, d: 0 }, { k: 'dim', n: 'Brillo', t: 'range', min: 0.2, max: 2, step: 0.1, d: 0.8 }],
+  build(it, ctx) {
+    const g = new THREE.Group(), W = it.p.sw || 10, D = it.p.sd || 8, H = ctx.interior && !it.p.h ? ctx.ceil - 0.06 : mountH(it, ctx, 8); it._w = W; it._d = D;
+    const s = new Screen(g, W, D, 0, H, 0, it.p.mode || 'auto'); s.mesh.rotation.x = Math.PI / 2;
+    mesh(new THREE.BoxGeometry(W + 0.2, 0.1, D + 0.2), M.black, g, 0, H + 0.06, 0);
+    if (!ctx.interior) { for (const [x, z] of [[-W / 2, -D / 2], [W / 2, -D / 2], [-W / 2, D / 2], [W / 2, D / 2]]) trussMesh(g, [new V3(x, 0, z), new V3(x, H + 0.1, z)], 0.3); }
+    return { g, update(S) { s.update(S, it); }, dispose() { s.dispose(); } };
+  }
+});
+/* ---------- Servicios ---------- */
+def('security', {
+  cat: 'barra', name: 'Seguridad', icon: '👮', w: 2, d: 1, desc: 'Personal de seguridad. Pueden quedarse fijos (en la puerta, por ejemplo) o patrullar la sala.',
+  params: [{ k: 'n', n: 'Número de vigilantes', t: 'range', min: 1, max: 6, step: 1, d: 2 }, { k: 'patrulla', n: 'Qué hacen', t: 'sel', o: [['no', 'Vigilar en su sitio'], ['si', 'Patrullar la sala']], d: 'no' }],
+  build(it) { const g = new THREE.Group(), n = it.p.n || 2; it._w = Math.max(1, n * 1.1); const ppl = []; for (let i = 0; i < n; i++) ppl.push({ x: (i - (n - 1) / 2) * 1.1, y: 0, z: 0, yaw: 0, style: DANCE.guardia, shirt: '#0b0b0e', pants: '#0b0b0e', hair: '#0b0b0e', scale: 1.1, patrol: it.p.patrulla === 'si' }); return { g, people: ppl }; }
+});
+def('cashier', {
+  cat: 'barra', name: 'Caja de cobro (cajero/a)', icon: '🧾', w: 3, d: 2, block: true, poi: true, desc: 'Mostrador con caja registradora y datáfono. La gente viene a pagar de vez en cuando.',
+  params: [{ k: 'color', n: 'Color del frontal', t: 'color', d: '#ff1fd1' }],
+  build(it) {
+    const g = new THREE.Group();
+    mesh(new THREE.BoxGeometry(2.4, 1.1, 0.7), std(0x111114, 0.3, 0.4), g, 0, 0.55, 0.2);
+    const fm = glowMat(it.p.color || '#ff1fd1', 2); mesh(new THREE.BoxGeometry(2.4, 0.04, 0.02), fm, g, 0, 0.9, 0.56, false);
+    mesh(new THREE.BoxGeometry(0.45, 0.2, 0.35), M.dark, g, -0.4, 1.2, 0.15);
+    const scr = glowMat(0x40c0ff, 1.5); const sm = mesh(new THREE.PlaneGeometry(0.38, 0.24), scr, g, -0.4, 1.45, 0.05, false); sm.rotation.x = -0.3;
+    mesh(new THREE.BoxGeometry(0.1, 0.18, 0.06), M.black, g, 0.5, 1.2, 0.3); mesh(new THREE.PlaneGeometry(0.07, 0.05), glowMat(0x30ff80, 2), g, 0.5, 1.25, 0.335, false);
+    mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshBasicMaterial({ map: Tex.text('CAJA', 512, 128, '900', '#ffffff', true), transparent: true }), g, 0, 2.4, -0.2, false);
+    return { g, people: [{ x: 0, y: 0, z: -0.5, yaw: 0, style: DANCE.camarero, shirt: '#222' }, { x: 0.2, y: 0, z: 1.3, yaw: Math.PI, style: DANCE.charla }] };
+  }
+});
+def('atm', {
+  cat: 'barra', name: 'Cajero automático', icon: '🏧', w: 1, d: 1, block: true, poi: true, desc: 'Cajero para sacar dinero. La gente se acerca de vez en cuando.', params: [],
+  build(it) {
+    const g = new THREE.Group();
+    mesh(new THREE.BoxGeometry(0.85, 1.75, 0.65), std(0x2a2e36, 0.35, 0.7), g, 0, 0.875, 0);
+    const sm = glowMat(0x3aa0ff, 1.6); const s = mesh(new THREE.PlaneGeometry(0.42, 0.3), sm, g, 0, 1.35, 0.33, false); s.rotation.x = -0.25;
+    mesh(new THREE.BoxGeometry(0.4, 0.04, 0.25), M.metal, g, 0, 1.05, 0.38);
+    mesh(new THREE.PlaneGeometry(0.8, 0.2), new THREE.MeshBasicMaterial({ map: Tex.text('CAJERO 24H', 256, 64, '900', '#9fd8ff', true), transparent: true }), g, 0, 1.66, 0.33, false);
+    return { g };
+  }
+});
+def('tobacco', {
+  cat: 'barra', name: 'Máquina de tabaco', icon: '🚬', w: 1, d: 1, block: true, poi: true, desc: 'Máquina expendedora iluminada. Algunos clientes van a usarla.', params: [],
+  build(it) {
+    const g = new THREE.Group();
+    mesh(new THREE.BoxGeometry(0.9, 1.8, 0.55), std(0x101014, 0.35, 0.5), g, 0, 0.9, 0);
+    const tx = Tex.canvas(256, 384, (x, w, h) => { x.fillStyle = '#e8e8f0'; x.fillRect(0, 0, w, h); const r = rng(7); const cols = ['#c8102e', '#1d3b8f', '#f2c200', '#ffffff', '#0a7a3a', '#6a2b8a', '#e85d04', '#222']; for (let j = 0; j < 6; j++) for (let i = 0; i < 5; i++) { x.fillStyle = cols[r() * cols.length | 0]; x.fillRect(10 + i * 48, 12 + j * 52, 40, 30); x.fillStyle = '#555'; x.fillRect(10 + i * 48, 46 + j * 52, 40, 8); } });
+    const panel = new THREE.MeshBasicMaterial({ map: tx, color: new THREE.Color(1.3, 1.3, 1.3) });
+    mesh(new THREE.PlaneGeometry(0.72, 1.08), panel, g, 0, 1.12, 0.28, false);
+    mesh(new THREE.PlaneGeometry(0.8, 0.18), new THREE.MeshBasicMaterial({ map: Tex.text('TABACO', 256, 64, '900', '#ffd27a', true), transparent: true }), g, 0, 1.72, 0.28, false);
+    mesh(new THREE.BoxGeometry(0.5, 0.12, 0.1), M.metal, g, 0, 0.38, 0.3);
+    return { g };
+  }
+});
+
 /* ===================== La discoteca: salas, objetos, gente, guardado ===================== */
 const FLOORS = [['madera', 'Parquet'], ['marmol', 'Mármol negro'], ['hormigon', 'Hormigón'], ['led', 'Pista LED'], ['cristal', 'Negro espejo'], ['moqueta', 'Moqueta VIP'], ['baldosa', 'Baldosa blanca'], ['tarima', 'Tarima de madera'], ['piedra', 'Piedra ibicenca'], ['arena', 'Arena de playa'], ['cesped', 'Césped']];
 const WALLS = [['negro', 'Negro mate'], ['ladrillo', 'Ladrillo industrial'], ['hormigon', 'Hormigón'], ['terciopelo', 'Terciopelo rojo'], ['madera', 'Madera'], ['espejo', 'Espejo'], ['piedra', 'Blanco ibicenco'], ['panel', 'Paneles acústicos'], ['led', 'Pantallas LED']];
@@ -83394,6 +83581,7 @@ const AREA_PARAMS = [
   { k: 'haze', n: 'Humo ambiente', t: 'range', min: 0, max: 2, step: 0.1 },
   { k: 'trim', n: 'LED en paredes', t: 'sel', o: [['si', 'Sí'], ['no', 'No']], show: a => a.type === 'interior' }
 ];
+function movePool(style) { return ['chill'].includes(style) ? 'chill' : ['latino', 'reggaeton'].includes(style) ? 'latino' : ['edm', 'hardstyle', 'techno', 'dnb', 'trance'].includes(style) ? 'fuerte' : 'normal'; }
 const AREA_DEF = { type: 'interior', style: 'house', pal: 'neon', floor: 'madera', wall: 'negro', fence: 'ninguna', h: 8, aforo: 70, haze: 1, trim: 'si' };
 
 const Club = {
@@ -83515,8 +83703,39 @@ const Club = {
     o.mats.forEach(m => m.dispose()); o.screens.forEach(s => s.dispose());
     if (o.light) { o.light.intensity = 0; const p = World.pool.find(q => q.l === o.light); if (p) p.used = false; }
   },
+  // aberturas por las que pasa la gente (entre salas y hacia la calle)
+  computeNav() {
+    const A = this.data.areas, doors = this.data.items.filter(it => ITEMS[it.type] && ITEMS[it.type].door), O = [];
+    const inOther = (x, z, a) => { for (const b of A) if (b !== a && x > b.x && x < b.x + b.w && z > b.z && z < b.z + b.d) return b; return null; };
+    for (const a of A) {
+      const sides = [[a.x, a.z, 1, 0, a.w, 0, -1], [a.x, a.z + a.d, 1, 0, a.w, 0, 1], [a.x, a.z, 0, 1, a.d, -1, 0], [a.x + a.w, a.z, 0, 1, a.d, 1, 0]];
+      for (const [x0, z0, dx, dz, L, nx, nz] of sides) {
+        // vecinas
+        for (const b of A) {
+          if (b.id <= a.id) continue;
+          const bl = dx ? [b.x, b.x + b.w] : [b.z, b.z + b.d], bc = dx ? [b.z, b.z + b.d] : [b.x, b.x + b.w], line = dx ? z0 : x0, c0 = dx ? x0 : z0;
+          if (Math.abs(bc[0] - line) < 0.05 || Math.abs(bc[1] - line) < 0.05) { const lo = Math.max(c0, bl[0]), hi = Math.min(c0 + L, bl[1]); if (hi - lo > 0.5) { const m = (lo + hi) / 2; O.push({ a: a.id, b: b.id, x: dx ? m : x0, z: dx ? z0 : m, nx, nz }); } }
+        }
+        // puertas hacia fuera o hacia otra sala
+        for (const d of doors) {
+          const pa = dx ? d.x : d.z, pc = dx ? d.z : d.x, line = dx ? z0 : x0, c0 = dx ? x0 : z0;
+          if (Math.abs(pc - line) < 1.2 && pa > c0 && pa < c0 + L) { const x = dx ? pa : x0, z = dx ? z0 : pa; const b = inOther(x + nx, z + nz, a); if (!b) O.push({ a: a.id, b: 0, x, z, nx, nz }); }
+        }
+        // terrazas sin valla: se entra por cualquier lado
+        if (a.type === 'exterior' && a.fence === 'ninguna') { const x = x0 + dx * L / 2, z = z0 + dz * L / 2; if (!inOther(x + nx, z + nz, a)) O.push({ a: a.id, b: 0, x, z, nx, nz }); }
+      }
+    }
+    // si no hay ninguna entrada desde la calle, se abre una automática en la sala más cercana a la calle
+    this.autoEntrance = null;
+    if (A.length && !O.some(o => o.b === 0)) {
+      const a = A.slice().sort((p, q) => (q.z + q.d) - (p.z + p.d))[0];
+      for (const f of [0.5, 0.3, 0.7, 0.15, 0.85]) { const x = Math.round(a.x + a.w * f), z = a.z + a.d; if (!inOther(x, z + 1, a)) { this.autoEntrance = { id: a.id, x, z }; O.push({ a: a.id, b: 0, x, z, nx: 0, nz: 1 }); break; } }
+    }
+    this.openings = O;
+  },
   // paredes de todas las salas (dependen de vecinas y puertas)
   rebuildWalls() {
+    this.computeNav();
     const doors = this.data.items.filter(it => ITEMS[it.type] && ITEMS[it.type].door);
     for (const a of this.data.areas) {
       const o = this.areaObjs.get(a.id); if (!o) continue;
@@ -83548,11 +83767,13 @@ const Club = {
           const pa = d[along], pc = d[across], w = (d.p.ancho || 3);
           if (Math.abs(pc - line) < 1.2 && pa > c0 - 0.5 && pa < c0 + s.L + 0.5) holes.push([pa - w / 2 - c0, pa + w / 2 - c0]);
         }
+        const AE = this.autoEntrance; if (AE && AE.id === a.id && s.n.z === 1) holes.push([AE.x - 2.5 - c0, AE.x + 2.5 - c0]);
         holes.sort((p, q) => p[0] - q[0]);
         const segs = []; let cur = 0;
         for (const h of holes) { const h0 = clamp(h[0], 0, s.L), h1 = clamp(h[1], 0, s.L); if (h0 > cur + 0.05) segs.push([cur, h0, 0]); if (!ext && H > 3.6) segs.push([Math.max(cur, h0), h1, 1]); cur = Math.max(cur, h1); }
         if (cur < s.L - 0.05) segs.push([cur, s.L, 0]);
         const sg = new THREE.Group(); o.walls.add(sg); o.sides.push({ g: sg, n: s.n, h: H, k: 1 });
+        if (AE && AE.id === a.id && s.n.z === 1) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: Tex.text('ENTRADA', 512, 128, '900', '#00ff88', true), transparent: true, fog: false })); sp.scale.set(3.2, 0.8, 1); sp.position.set(AE.x, Math.min(H, 3.6) + 0.2, AE.z + 0.4); sg.add(sp); }
         const mat = ext ? (a.fence === 'seto' ? std(0x2a5a22, 0.9, 0, { flatShading: true }) : a.fence === 'cristal' ? M.glass : a.fence === 'madera' ? M.wood : std(0xf2efe8, 0.9)) : this.wallMat(a, s.L, H);
         o.mats.push(mat);
         for (const sgm of segs) {
@@ -83602,6 +83823,16 @@ const Club = {
     return ctx;
   },
   footprint(it) { const d = ITEMS[it.type]; return [it._w || d.w, it._d || d.d]; },
+  toLocal(it, x, z) { const dx = x - it.x, dz = z - it.z, c = Math.cos(-it.rot || 0), s = Math.sin(-it.rot || 0); return [dx * c + dz * s, -dx * s + dz * c]; },
+  // altura del suelo pisable en (x,z) para la vista cliente (escaleras, gradas, entreplantas)
+  surfAt(x, z, curY) {
+    let gy = 0;
+    for (const [, o] of this.items) {
+      if (o.R.top != null && this.inFootprint(o.it, x, z, 0)) gy = Math.max(gy, o.R.top);
+      if (o.R.surf) { const [lx, lz] = this.toLocal(o.it, x, z); const h = o.R.surf(lx, lz); if (h != null && h <= curY + 0.65) gy = Math.max(gy, h); }
+    }
+    return gy;
+  },
   inFootprint(it, x, z, m) { const [w, d] = this.footprint(it); const dx = x - it.x, dz = z - it.z, c = Math.cos(-it.rot), s = Math.sin(-it.rot); const lx = dx * c + dz * s, lz = -dx * s + dz * c; return Math.abs(lx) <= w / 2 + m && Math.abs(lz) <= d / 2 + m; },
   buildItem(it) {
     const d = ITEMS[it.type]; if (!d) return null;
@@ -83653,7 +83884,7 @@ const Club = {
   /* ---------- gente ---------- */
   rebuildPeople() {
     this.dirtyPeople = false;
-    People.clear();
+    People.clear(); People.crowd = []; People.patrol = [];
     const perf = this.performers = [];
     const aIdx = this.areaIndex = new Map(); let k = 1; for (const a of this.data.areas) aIdx.set(a.id, Math.min(15, k++));
     // gente de los objetos (DJ, gogós, camareros, clientes de barra…)
@@ -83664,6 +83895,7 @@ const Club = {
         _v.set(p.x, p.y || 0, p.z).applyMatrix4(g.matrixWorld);
         const i = People.add(Object.assign({}, p, { x: _v.x, y: _v.y, z: _v.z, yaw: (p.yaw || 0) + (o.it.rot || 0), area: ai }));
         ix.push(i);
+        if (p.patrol && i >= 0) People.patrol.push({ i, x: _v.x, z: _v.z, areaId: o.areaId });
         if (p.style === DANCE.dj || p.style === DANCE.gogo || p.style === DANCE.aereo || p.style === DANCE.robot && p.glow) perf.push(new V3(_v.x, _v.y + 1.3, _v.z));
       }
       if (o.R.onPeople) o.R.onPeople(ix);
@@ -83692,30 +83924,47 @@ const Club = {
           yaw = Math.atan2(best.x - x, best.z - z) + (r() - 0.5) * 0.6;
         }
         if (r() > w) continue;
-        let st = DANCE.club; const q = r();
-        if (chill) st = q < 0.45 ? DANCE.charla : q < 0.8 ? DANCE.latino : DANCE.club;
-        else if (a.style === 'reggaeton') st = q < 0.6 ? DANCE.latino : DANCE.club;
-        else if (a.style === 'hardstyle' || a.style === 'edm') st = q < 0.15 ? DANCE.shuffle : q < 0.3 ? DANCE.manos : DANCE.club;
-        else if (q < 0.07) st = DANCE.charla;
-        People.add({ x, z, yaw, style: st, area: aIdx.get(a.id), r });
+        const pool = CROWD_MOVES[movePool(a.style)], st = pool[Math.floor(r() * pool.length)];
+        const i = People.add({ x, z, yaw, style: st, area: aIdx.get(a.id), r });
+        if (i >= 0) People.crowd.push({ i, x, z, y: 0, yaw, areaId: a.id, pool: movePool(a.style) });
         placed++;
       }
     });
+    // público en entreplantas, gradas y tarimas
+    for (const [, o] of this.items) {
+      const cr = o.R.crowd; if (!cr) continue;
+      const a = this.areaById(o.areaId), r = rng(o.it.id * 31 + 7), pool = movePool(a ? a.style : this.data.ext.style), af = a ? a.aforo / 100 : 0.6;
+      for (const c of cr) {
+        const n = Math.floor((c.x1 - c.x0) * (c.z1 - c.z0) * 0.9 * c.k * Math.max(0.3, af) * Math.min(1, scale + 0.2));
+        for (let k = 0; k < n; k++) {
+          _v.set(c.x0 + r() * (c.x1 - c.x0), c.y, c.z0 + r() * (c.z1 - c.z0)).applyMatrix4(o.R.g.matrixWorld);
+          const yaw = (c.yaw == null ? r() * TAU : c.yaw + (r() - 0.5) * 0.8) + (o.it.rot || 0);
+          const st = CROWD_MOVES[pool][Math.floor(r() * CROWD_MOVES[pool].length)];
+          const i = People.add({ x: _v.x, y: _v.y, z: _v.z, yaw, style: st, area: aIdx.get(o.areaId) || 0, r });
+          if (i >= 0) People.crowd.push({ i, x: _v.x, z: _v.z, y: _v.y, yaw, areaId: o.areaId, pool, up: true });
+        }
+      }
+    }
     People.commit();
+    if (typeof Agents !== 'undefined') Agents.reset();
   },
   occupancy() {
     const blocks = [];
-    for (const [, o] of this.items) { const d = ITEMS[o.it.type]; if (d.block || d.stage) blocks.push(o.it); }
-    const walls = this.data.areas;
+    const rects = [];
+    for (const [, o] of this.items) {
+      const d = ITEMS[o.it.type]; if (d.block || d.stage) blocks.push(o.it);
+      if (o.R.blocks) for (const b of o.R.blocks) rects.push({ it: o.it, b });
+    }
     return (x, z) => {
       for (const it of blocks) if (this.inFootprint(it, x, z, 0.35)) return true;
+      for (const q of rects) { const [lx, lz] = this.toLocal(q.it, x, z); if (lx > q.b[0] - 0.3 && lx < q.b[2] + 0.3 && lz > q.b[1] - 0.3 && lz < q.b[3] + 0.3) return true; }
       return false;
     };
   },
   // ¿se puede estar en (x,z)? (vista cliente)
   walkable(x, z) {
     for (const [, o] of this.items) {
-      const d = ITEMS[o.it.type]; if (!d || !d.block || d.stage || (o.R.top != null && o.R.top <= 1.3)) continue;
+      const d = ITEMS[o.it.type]; if (!d || !d.block || d.stage || o.R.surf || (o.R.top != null && o.R.top <= 1.3)) continue;
       if (this.inFootprint(o.it, x, z, 0.25)) return false;
     }
     for (const [, o] of this.areaObjs) {
@@ -83927,7 +84176,7 @@ const CSS = `
 .chip{pointer-events:auto;background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:4px 10px;font-size:12px;line-height:1.3;backdrop-filter:blur(8px)}
 .help li{margin:6px 0;color:var(--tx)} .help b{color:var(--cy)}
 `;
-const LIVE_KEYS = new Set(['cmode', 'color2', 'mov', 'pan', 'tilt', 'vel', 'fx', 'dim', 'trig', 'lc', 'pat', 'act', 'dens', 'ang', 'cc', 'parp', 'luz', 'fxp', 'beng']);
+const LIVE_KEYS = new Set(['ldim', 'lcm', 'lcol', 'lcol2', 'lmov', 'lvel', 'lfx', 'llc', 'lpat', 'lact', 'lvel2', 'ldim2', 'sco2', 'sfire', 'cmode', 'color2', 'mov', 'pan', 'tilt', 'vel', 'fx', 'dim', 'trig', 'lc', 'pat', 'act', 'dens', 'ang', 'cc', 'parp', 'luz', 'fxp', 'beng']);
 const COLOR_REBUILD = new Set(['stilts', 'sofa', 'lamp', 'fairy', 'pergola', 'tree', 'balibed', 'umbrella', 'letters', 'dancers', 'led_dancers', 'gerb']);
 
 const UI = {
@@ -84246,7 +84495,7 @@ const Cam = {
       }
       const L = Club.data.lot; w.p.x = clamp(w.p.x, -L.w / 2 - 6, L.w / 2 + 6); w.p.z = clamp(w.p.z, -L.d / 2 - 6, L.d / 2 + 20);
       // altura: sube a escenarios/tarimas
-      let gy = 0; for (const [, o] of Club.items) if (o.R.top != null && Club.inFootprint(o.it, w.p.x, w.p.z, 0)) gy = Math.max(gy, o.R.top);
+      const gy = Club.surfAt(w.p.x, w.p.z, w.y || 0);
       w.y = lerp(w.y == null ? gy : w.y, gy, 1 - Math.exp(-dt * 8));
       const bob = (Math.abs(w.mv.x) + Math.abs(w.mv.y)) > 0.1 ? Math.sin(World.t * 9) * 0.03 : 0;
       c.position.set(w.p.x, 1.68 + w.y + bob, w.p.z);
@@ -84301,7 +84550,7 @@ const Cam = {
 const App = {
   mode: 'select', playing: false, slot: null, sel: null, selArea: null, heardArea: null,
   init() {
-    window.MD = { App, Club, Show, Cam, World, UI, People, FX, Sound, ITEMS, TEMPLATES, Saves, Fireworks };
+    window.MD = { Agents, App, Club, Show, Cam, World, UI, People, FX, Sound, ITEMS, TEMPLATES, Saves, Fireworks };
     const canvas = document.getElementById('gl');
     initMaterials();
     World.init(canvas); FX.init(World.scene); People.init(World.scene); Club.init(World.scene);
@@ -84372,7 +84621,7 @@ const App = {
     Show.party = false; Sound.setPlaying(false);
     Cam.mode = 'libre'; const L = data.lot; Cam.goal.set(0, 0, 0); Cam.target.set(0, 0, 0); Cam.goalDist = Cam.dist = Math.max(L.w, L.d) * 0.85; Cam.goalPhi = Cam.phi = 0.8; Cam.goalTheta = Cam.theta = 1.1;
     UI.hideMenu(); this.cancelTool(); this.deselect();
-    if (!data.areas.length) { this.grid.visible = true; setTimeout(() => { UI.openCat('area'); UI.toast('👉 Paso 1: crea tu primera sala. Elige un tamaño rápido o dibújala con el dedo', 6000); }, 500); }
+    if (!data.areas.length) { this.grid.visible = true; setTimeout(() => { if (Club.data.areas.length) return; UI.openCat('area'); UI.toast('👉 Paso 1: crea tu primera sala. Elige un tamaño rápido o dibújala con el dedo', 6000); }, 500); }
     this.save(true);
   },
   loadSlot(id) { const d = Saves.load(id); if (!d) return UI.toast('No se pudo cargar la partida'); this.startGame(d, id); UI.toast('📂 ' + esc(d.name)); },
@@ -84623,6 +84872,7 @@ const App = {
     if (this.playing) this.grid.visible = this.mode !== 'select' || Club.data.areas.length === 0;
     if (this.mode === 'place' && this.holoMat) this.holoMat.opacity = 0.3 + 0.15 * Math.sin(World.t * 5);
     Show.update(dt, this.heardArea);
+    Agents.update(dt);
     People.update(dt);
     FX.update(dt);
     Club.cutaway(World.camera.position, Cam.mode === 'cliente');
@@ -84763,5 +85013,153 @@ const TEMPLATES = [
     }
   }
 ];
+
+/* ===================== Gente que se mueve: pasea, va a la barra, cambia de sala, entra y sale ===================== */
+const Agents = {
+  list: [], shuffleT: 0,
+  reset() {
+    this.list = [];
+    if (!Club.data || !People.crowd) return;
+    this.occ = Club.occupancy();
+    this.pois = [];
+    for (const [, o] of Club.items) {
+      const d = ITEMS[o.it.type]; if (!d.poi) continue;
+      const [, dd] = Club.footprint(o.it);
+      if (o.it.type === 'bar_round') { for (let k = 0; k < 4; k++) { const a = k / 4 * TAU; _v.set(Math.sin(a) * 3.6, 0, Math.cos(a) * 3.6).applyMatrix4(o.R.g.matrixWorld); this.pois.push({ x: _v.x, z: _v.z, areaId: o.areaId, yaw: a + Math.PI + (o.it.rot || 0) }); } continue; }
+      _v.set(0, 0, dd / 2 + 0.8).applyMatrix4(o.R.g.matrixWorld);
+      this.pois.push({ x: _v.x, z: _v.z, areaId: o.areaId, yaw: Math.PI + (o.it.rot || 0) });
+    }
+    const cap = [30, 60, 110, 170][QN()];
+    const ground = People.crowd.filter(c => !c.up);
+    const M = Math.min(cap, Math.round(ground.length * 0.22));
+    const r = rng(Club.data.items.length * 7 + Club.data.areas.length);
+    for (let k = 0; k < M && ground.length; k++) {
+      const c = ground.splice(Math.floor(r() * ground.length), 1)[0];
+      this.list.push({ i: c.i, x: c.x, z: c.z, yaw: c.yaw, areaId: c.areaId, pool: c.pool, state: 'stay', t: 1 + r() * 25, path: [], speed: 1.0 + r() * 0.5, stuck: 0 });
+    }
+    for (const p of People.patrol) this.list.push({ i: p.i, x: p.x, z: p.z, yaw: 0, areaId: p.areaId, pool: 'guardia', patrol: true, state: 'stay', t: 2 + r() * 6, path: [], speed: 0.8, stuck: 0 });
+  },
+  area(id) { return id ? Club.areaById(id) : null; },
+  freePoint(a, near) {
+    for (let k = 0; k < 30; k++) {
+      let x, z;
+      if (near && k < 15) { x = near.x + (Math.random() - 0.5) * 6; z = near.z + (Math.random() - 0.5) * 6; }
+      else { x = a.x + 0.8 + Math.random() * (a.w - 1.6); z = a.z + 0.8 + Math.random() * (a.d - 1.6); }
+      if (x < a.x + 0.6 || x > a.x + a.w - 0.6 || z < a.z + 0.6 || z > a.z + a.d - 0.6) continue;
+      if (!this.occ(x, z)) return { x, z };
+    }
+    return { x: a.x + a.w / 2, z: a.z + a.d / 2 };
+  },
+  // camino de sala en sala por las aberturas (búsqueda en anchura)
+  route(fromId, toId) {
+    if (fromId === toId) return [];
+    const O = Club.openings || [], prev = new Map([[fromId, null]]), q = [fromId];
+    while (q.length) {
+      const c = q.shift(); if (c === toId) break;
+      for (const o of O) {
+        let n = null, dir = 1; if (o.a === c) n = o.b; else if (o.b === c) { n = o.a; dir = -1; } else continue;
+        if (prev.has(n)) continue; prev.set(n, { from: c, o, dir }); q.push(n);
+      }
+    }
+    if (!prev.has(toId)) return null;
+    const pts = []; let c = toId;
+    while (prev.get(c)) {
+      const { from, o, dir } = prev.get(c);
+      const nx = o.nx * dir, nz = o.nz * dir;   // de "from" hacia "c"
+      pts.unshift({ x: o.x + nx * 1.4, z: o.z + nz * 1.4 }); pts.unshift({ x: o.x, z: o.z }); pts.unshift({ x: o.x - nx * 1.2, z: o.z - nz * 1.2 });
+      c = from;
+    }
+    return pts;
+  },
+  stageNear(a) { let best = null; for (const [, o] of Club.items) if (o.areaId === a.id && ITEMS[o.it.type].stage) { best = o.it; break; } return best; },
+  decide(ag) {
+    const A = Club.data.areas; if (!A.length) return;
+    const cur = this.area(ag.areaId) || A[0];
+    if (ag.patrol) { const p = this.freePoint(cur); ag.path = [p]; ag.goal = { kind: 'patrol' }; ag.state = 'walk'; return; }
+    const r = Math.random();
+    let tgtArea = cur, pt = null, kind = 'baile';
+    const hasOut = (Club.openings || []).some(o => o.b === 0);
+    if (r < 0.38) { const st = this.stageNear(cur); pt = this.freePoint(cur, st && Math.random() < 0.7 ? { x: st.x, z: st.z + 6 } : null); }
+    else if (r < 0.6 && this.pois.length) { const P = this.pois.filter(p => p.areaId === cur.id); const L = P.length && Math.random() < 0.7 ? P : this.pois; const p = L[Math.floor(Math.random() * L.length)]; tgtArea = this.area(p.areaId) || cur; pt = { x: p.x + (Math.random() - 0.5) * 0.8, z: p.z + (Math.random() - 0.5) * 0.5, yaw: p.yaw }; kind = 'poi'; }
+    else if (r < 0.88 || !hasOut) { tgtArea = A[Math.floor(Math.random() * A.length)]; pt = this.freePoint(tgtArea); }
+    else { kind = 'salir'; tgtArea = null; }
+    if (kind === 'salir') {
+      const outs = (Club.openings || []).filter(o => o.b === 0); const o = outs[Math.floor(Math.random() * outs.length)];
+      const path = this.route(cur.id, o.a); if (!path) return this.stay(ag, 5);
+      const L = Club.data.lot;
+      path.push({ x: o.x - o.nx * 1.2, z: o.z - o.nz * 1.2 }, { x: o.x, z: o.z }, { x: o.x + o.nx * 2.5, z: o.z + o.nz * 2.5 }, { x: clamp(o.x, -5, 5), z: L.d / 2 + 0.5 }, { x: (Math.random() < 0.5 ? -1 : 1) * (L.w / 2 + 20 + Math.random() * 20), z: L.d / 2 + 6 + Math.random() * 3 });
+      ag.path = path; ag.goal = { kind }; ag.state = 'walk'; ag.areaTo = 0; return;
+    }
+    const path = tgtArea.id === cur.id ? [] : this.route(cur.id, tgtArea.id);
+    if (path == null) { pt = this.freePoint(cur); tgtArea = cur; ag.path = [pt]; }
+    else { path.push(pt); ag.path = path; }
+    ag.goal = { kind, yaw: pt.yaw, areaTo: tgtArea.id }; ag.state = 'walk';
+  },
+  // nuevo cliente que llega desde la calle
+  arrive(ag) {
+    const outs = (Club.openings || []).filter(o => o.b === 0); if (!outs.length || !Club.data.areas.length) return this.stay(ag, 10);
+    const o = outs[Math.floor(Math.random() * outs.length)], L = Club.data.lot, a = this.area(o.a);
+    ag.x = (Math.random() < 0.5 ? -1 : 1) * (L.w / 2 + 15 + Math.random() * 20); ag.z = L.d / 2 + 6 + Math.random() * 3; ag.areaId = 0;
+    const pt = this.freePoint(a);
+    ag.path = [{ x: clamp(o.x, -5, 5), z: L.d / 2 + 0.5 }, { x: o.x + o.nx * 2.5, z: o.z + o.nz * 2.5 }, { x: o.x, z: o.z }, { x: o.x - o.nx * 1.4, z: o.z - o.nz * 1.4 }, pt];
+    ag.goal = { kind: 'baile', areaTo: a.id }; ag.state = 'walk'; ag.hidden = false; ag.entering = true;
+  },
+  stay(ag, t) { ag.state = 'stay'; ag.t = t; },
+  update(dt) {
+    if (!this.list.length) return this.shuffle(dt);
+    const occ = this.occ, k = Club.areaIndex;
+    for (const ag of this.list) {
+      if (ag.state === 'stay') {
+        ag.t -= dt;
+        if (ag.t <= 0) { if (ag.hidden) this.arrive(ag); else this.decide(ag); if (ag.state === 'walk') People.setStyle(ag.i, DANCE.andar); }
+        continue;
+      }
+      if (ag.state !== 'walk') continue;
+      const p = ag.path[0]; if (!p) { this.arrived(ag); continue; }
+      let dx = p.x - ag.x, dz = p.z - ag.z; const d = Math.hypot(dx, dz);
+      if (d < 0.35) { ag.path.shift(); if (!ag.path.length) this.arrived(ag); continue; }
+      dx /= d; dz /= d;
+      const step = Math.min(d, ag.speed * dt);
+      // esquivar barras, escenarios…
+      let ok = false, nx = ag.x + dx * step, nz = ag.z + dz * step;
+      const inside = Club.areaAt(ag.x, ag.z);
+      if (!inside || !occ(nx, nz) || occ(ag.x, ag.z)) ok = true;
+      else for (const a of [0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) { const c = Math.cos(a), s = Math.sin(a), ex = dx * c - dz * s, ez = dx * s + dz * c; nx = ag.x + ex * step; nz = ag.z + ez * step; if (!occ(nx, nz)) { ok = true; dx = ex; dz = ez; break; } }
+      if (ok) { ag.x = nx; ag.z = nz; ag.stuck = 0; } else ag.stuck += dt;
+      if (ag.stuck > 2) { ag.path = []; ag.stuck = 0; this.arrived(ag); continue; }
+      const ty = Math.atan2(dx, dz); let dy = ty - ag.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); ag.yaw += dy * Math.min(1, dt * 8);
+      People.place(ag.i, ag.x, 0, ag.z, ag.yaw); People.dirty = true;
+      // sala en la que está ahora (para bailar al ritmo de su música)
+      const a = inside; const ai = a ? (k && k.get(a.id)) || 0 : 0;
+      if (People.aMisc[ag.i * 4 + 2] !== ai) { People.aMisc[ag.i * 4 + 2] = ai; People.dirtyAttr = true; }
+      if (a) ag.areaId = a.id;
+    }
+    this.shuffle(dt);
+  },
+  arrived(ag) {
+    const g = ag.goal || {};
+    if (g.kind === 'salir') { ag.hidden = true; People.place(ag.i, 0, -60, 0, 0); People.dirty = true; return this.stay(ag, 6 + Math.random() * 20); }
+    if (g.areaTo) ag.areaId = g.areaTo;
+    if (g.yaw != null) { ag.yaw = g.yaw; People.place(ag.i, ag.x, 0, ag.z, ag.yaw); People.dirty = true; }
+    else { const a = this.area(ag.areaId), st = a && this.stageNear(a); if (st) { ag.yaw = Math.atan2(st.x - ag.x, st.z - ag.z) + (Math.random() - 0.5) * 0.6; People.place(ag.i, ag.x, 0, ag.z, ag.yaw); People.dirty = true; } }
+    let s;
+    if (ag.patrol) s = DANCE.guardia;
+    else if (g.kind === 'poi') s = DANCE.charla;
+    else { const a = this.area(ag.areaId), pool = CROWD_MOVES[movePool(a ? a.style : 'house')]; s = pool[Math.floor(Math.random() * pool.length)]; }
+    People.setStyle(ag.i, s);
+    this.stay(ag, ag.patrol ? 3 + Math.random() * 6 : g.kind === 'poi' ? 6 + Math.random() * 14 : 12 + Math.random() * 40);
+  },
+  // el público cambia de forma de bailar de vez en cuando
+  shuffle(dt) {
+    this.shuffleT -= dt; if (this.shuffleT > 0 || !People.crowd) return; this.shuffleT = 1.2;
+    const C = People.crowd; if (!C.length) return;
+    const n = Math.max(1, Math.round(C.length * 0.05));
+    for (let k = 0; k < n; k++) {
+      const c = C[Math.floor(Math.random() * C.length)];
+      if (People.styleOf(c.i) === DANCE.andar) continue;
+      const pool = CROWD_MOVES[c.pool]; People.setStyle(c.i, pool[Math.floor(Math.random() * pool.length)]);
+    }
+  }
+};
 
 })();

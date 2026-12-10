@@ -248,6 +248,10 @@ const Emit = {
     const c = _c.setRGB(0.9, 0.93, 1);
     for (let i = 0; i < 26; i++) { const s = 9 + Math.random() * 7; FX.smoke.emit(x, y, z, dir.x * s + (Math.random() - 0.5) * 2, dir.y * s + (Math.random() - 0.5) * 2, dir.z * s + (Math.random() - 0.5) * 2, c, 1.1 + Math.random() * 0.8, 0.6 + Math.random() * 0.5, -2, 2.2, 2.6, 0.7); }
   },
+  n2(x, y, z, dir) {
+    const c = _c.setRGB(0.92, 0.95, 1);
+    for (let i = 0; i < 14; i++) { const s = 10 + Math.random() * 8; FX.smoke.emit(x, y, z, dir.x * s + (Math.random() - 0.5) * 2.5, dir.y * s + (Math.random() - 0.5) * 1.5, dir.z * s + (Math.random() - 0.5) * 2.5, c, 2.2 + Math.random() * 1.5, 0.35 + Math.random() * 0.3, 2.5, 1.6, 1.5, 0.45); }
+  },
   flame(x, y, z, h, scale) {
     for (let i = 0; i < 11; i++) {
       const t = Math.random(), k = 0.32 + Math.random() * 0.12;

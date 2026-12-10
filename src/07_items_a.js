@@ -2,10 +2,10 @@
 const ITEMS = {};
 const CATS = [
   ['area', 'Salas', '🏛️'], ['escenario', 'Escenarios', '🎤'], ['pantalla', 'Pantallas', '📺'], ['luces', 'Luces', '💡'], ['laser', 'Láseres', '🟢'],
-  ['efectos', 'Efectos', '💨'], ['piro', 'Pirotecnia', '🎆'], ['baile', 'Bailarines', '💃'], ['barra', 'Barras y VIP', '🍸'],
+  ['efectos', 'Efectos', '💨'], ['piro', 'Pirotecnia', '🎆'], ['baile', 'Bailarines', '💃'], ['barra', 'Barras, VIP y servicios', '🍸'],
   ['deco', 'Decoración', '✨'], ['exterior', 'Exterior', '🌴'], ['estructura', 'Estructura', '🧱']
 ];
-function def(id, o) { o.id = id; o.params = o.params || []; ITEMS[id] = o; }
+function def(id, o) { o.id = id; o.params = o.params || []; if (o.hang && !o.params.some(p => p.k === 'montaje')) o.params = [...o.params, P_MOUNT]; ITEMS[id] = o; }
 const _col = new THREE.Color(), _col2 = new THREE.Color(), _dir = [0, 0], _v = new V3(), _v2 = new V3();
 
 // objeto con N cabezas móviles en fila
@@ -300,7 +300,7 @@ function laserItem(it, ctx, opt) {
   return {
     g, update(S) {
       const act = it.p.act || 'auto';
-      let on = act === 'siempre' ? 1 : act === 'drop' ? (S.sec === 'drop' ? 1 : 0) : (S.sec === 'drop' ? 1 : S.sec === 'build' ? 0.7 : S.sec === 'break' ? 0.25 : 0.5);
+      let on = act === 'off' ? 0 : act === 'siempre' ? 1 : act === 'drop' ? (S.sec === 'drop' ? 1 : 0) : (S.sec === 'drop' ? 1 : S.sec === 'build' ? 0.7 : S.sec === 'break' ? 0.25 : 0.5);
       if (!S.party) on *= 0.35;
       on *= (it.p.dim != null ? it.p.dim : 1) * S.master;
       if (S.sec === 'drop' && (it.p.pat || 'auto') === 'auto') on *= fract(S.beat * 2) < 0.7 ? 1 : 0.15;

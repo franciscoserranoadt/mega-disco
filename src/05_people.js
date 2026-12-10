@@ -1,6 +1,8 @@
 /* ===================== Gente: público, bailarines, DJ, camareros (instanciados + baile en GPU) ===================== */
 // estilos de baile
-const DANCE = { club: 0, manos: 1, gogo: 2, robot: 3, shuffle: 4, latino: 5, dj: 6, camarero: 7, charla: 8, aereo: 9, zancos: 10, sentado: 11 };
+const DANCE = { club: 0, manos: 1, gogo: 2, robot: 3, shuffle: 4, latino: 5, dj: 6, camarero: 7, charla: 8, aereo: 9, zancos: 10, sentado: 11, andar: 12, saltar: 13, giro: 14, ola: 15, pogo: 16, guardia: 17, pareja: 18, puno: 19, brazos: 20 };
+// estilos con los que baila el público (se van cambiando solos)
+const CROWD_MOVES = { normal: [0, 0, 0, 13, 15, 19, 20, 14, 1], fuerte: [0, 13, 16, 19, 1, 4, 15, 20], latino: [5, 5, 18, 14, 0, 8], chill: [8, 8, 5, 18, 0, 20] };
 const PEOPLE_VERT_HEAD = `
 attribute vec3 iShirt; attribute vec3 iPants; attribute vec3 iSkin; attribute vec3 iHair; attribute vec4 iMisc;
 attribute float aPart; attribute float aSlot;
@@ -23,8 +25,29 @@ void animate(vec3 p, vec3 n){
   float dip = 0.0, jump = 0.0, swayZ = 0.0, twist = 0.0, nod = 0.0;
   vec2 armA = vec2(-0.15, 0.12); // (rot X adelante, rot Z abrir)
   float legA = 0.0;
-  float handsUp = 0.0;
-  if (st < 0.5) {               // club
+  float handsUp = 0.0, spin = 0.0, drift = 1.0;
+  if (st > 11.5) {
+    drift = 0.0;
+    if (st < 12.5) {           // andar
+      float w = uTime * 7.0 + ph * 20.0; legA = 0.5 * sin(w) * side; armA = vec2(0.35 * sin(w) * side - 0.05, 0.1); dip = 0.03 * abs(cos(w)); nod = 0.03 * sin(w * 2.0);
+    } else if (st < 13.5) {    // saltar
+      jump = 0.32 * pow(max(sin(Pq*b), 0.0), 2.0) * e; armA = vec2(-2.6 - 0.3*bb, 0.3 + 0.2*hb*side); legA = -0.25*bb; drift = 1.0;
+    } else if (st < 14.5) {    // giro
+      spin = Pq*b*0.25 + ph*6.28; armA = vec2(-0.9, 1.1 + 0.3*bb); dip = 0.05*bb; drift = 1.0;
+    } else if (st < 15.5) {    // ola (brazos arriba de lado a lado)
+      armA = vec2(-2.8, 0.35 + 0.45*sin(Pq*b*0.5 + side*0.3)); swayZ = 0.16*sin(Pq*b*0.5); dip = 0.04*bb; drift = 1.0;
+    } else if (st < 16.5) {    // pogo
+      jump = 0.4 * pow(max(sin(Pq*b), 0.0), 3.0); nod = 0.35*bb; armA = vec2(-0.4 - 0.5*bb, 0.25); drift = 1.0;
+    } else if (st < 17.5) {    // guardia de seguridad
+      armA = vec2(0.28, 0.05); twist = 0.5*sin(uTime*0.35 + ph*10.0); nod = 0.05*sin(uTime*0.5);
+    } else if (st < 18.5) {    // pareja
+      armA = vec2(-1.0, -0.15 + 0.05*hb); swayZ = 0.1*sin(Pq*b*0.5); twist = 0.25*sin(Pq*b*0.25); dip = 0.04*bb; drift = 1.0;
+    } else if (st < 19.5) {    // puño al aire
+      armA = side > 0.0 ? vec2(-2.7 + 0.5*bb, 0.2) : vec2(-0.3, 0.15); dip = 0.06*bb; nod = 0.15*bb; drift = 1.0;
+    } else {                   // brazos (balanceo libre)
+      armA = vec2(-0.8 - 0.7*(0.5+0.5*sin(Pq*b + side*1.6)), 0.5 + 0.4*sin(Pq*b*0.5 - side)); swayZ = 0.1*hb; twist = 0.3*sin(Pq*b*0.25 + ph*5.0); dip = 0.06*bb; drift = 1.0;
+    }
+  } else if (st < 0.5) {               // club
     dip = 0.05*bb*e; swayZ = 0.06*hb*e; twist = 0.25*sin(Pq*b*0.25+ph*6.0)*e; nod = 0.12*bb*e;
     armA = vec2(-0.5 - 0.35*bb*e + side*0.2*hb, 0.18 + 0.1*hb*side);
     handsUp = dr;
@@ -83,6 +106,8 @@ void animate(vec3 p, vec3 n){
     q.y = q.y * (1.0 - dip/0.92);
   }
   q.y += jump;
+  if (spin != 0.0) { mat3 RS = rY(spin); q = RS * q; m = RS * m; }
+  if (drift > 0.0 && st < 5.5 || drift > 0.5 && st > 12.5) { q.x += sin(uTime*0.31 + ph*21.0) * 0.14 * e; q.z += cos(uTime*0.27 + ph*13.0) * 0.14 * e; }
   vec3 io = (instanceMatrix * vec4(0.0,0.0,0.0,1.0)).xyz;
   if (length(io.xz - uCam.xz) < 0.9 && abs(io.y + 1.6 - uCam.y) < 1.5) q *= 0.0;
   animP = q; animN = m;
@@ -95,7 +120,7 @@ const People = {
   init(scene) {
     this.max = [180, 420, 800, 1300][QN()];
     const geo = this.buildGeo();
-    const n = this.max;
+    const n = this.max; this.sc = new Float32Array(n);
     this.aShirt = new Float32Array(n * 3); this.aPants = new Float32Array(n * 3); this.aSkin = new Float32Array(n * 3); this.aHair = new Float32Array(n * 3); this.aMisc = new Float32Array(n * 4);
     geo.setAttribute('iShirt', new THREE.InstancedBufferAttribute(this.aShirt, 3)); geo.setAttribute('iPants', new THREE.InstancedBufferAttribute(this.aPants, 3));
     geo.setAttribute('iSkin', new THREE.InstancedBufferAttribute(this.aSkin, 3)); geo.setAttribute('iHair', new THREE.InstancedBufferAttribute(this.aHair, 3));
@@ -175,11 +200,13 @@ const People = {
     return i;
   },
   place(i, x, y, z, yaw, s) {
+    if (s == null) s = this.sc[i] || 1; else this.sc[i] = s;
     this._p.set(x, y, z); this._q.setFromAxisAngle(_up, yaw); this._s.set(s, s, s);
     this._m.compose(this._p, this._q, this._s); this.mesh.setMatrixAt(i, this._m);
   },
   setMatrix(i, m) { if (i >= 0 && i < this.n) { this.mesh.setMatrixAt(i, m); this.dirty = true; } },
-  setStyle(i, s) { if (i >= 0 && i < this.n) { this.aMisc[i * 4 + 1] = s; this.dirtyAttr = true; } },
+  setStyle(i, s) { if (i >= 0 && i < this.n && this.aMisc[i * 4 + 1] !== s) { this.aMisc[i * 4 + 1] = s; this.dirtyAttr = true; } },
+  styleOf(i) { return this.aMisc[i * 4 + 1]; },
   commit() {
     this.mesh.count = this.n; this.blob.count = this.n;
     this.mesh.instanceMatrix.needsUpdate = true;
