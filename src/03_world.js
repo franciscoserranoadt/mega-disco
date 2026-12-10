@@ -133,11 +133,17 @@ class Post {
       uniforms: { tex: { value: null }, bloom: { value: null }, strength: { value: 0.35 }, exposure: { value: 1.0 }, vig: { value: 0.32 }, flash: { value: 0 } }, vertexShader: V, depthTest: false, depthWrite: false,
       fragmentShader: `uniform sampler2D tex, bloom; uniform float strength, exposure, vig, flash; varying vec2 vUv;
       vec3 aces(vec3 x){ x *= 0.6; return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
-      void main(){ vec3 c = texture2D(tex, vUv).rgb + texture2D(bloom, vUv).rgb * strength;
+      void main(){ vec2 q0 = vUv - 0.5; float e2 = dot(q0, q0);
+        vec2 ca = q0 * e2 * 0.012;
+        vec3 c = vec3(texture2D(tex, vUv + ca).r, texture2D(tex, vUv).g, texture2D(tex, vUv - ca).b) + texture2D(bloom, vUv).rgb * strength;
         c = aces(c * exposure);
+        float lum = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(lum), c, 1.12);
+        c = c * c * (3.0 - 2.0 * c) * 0.25 + c * 0.75;
+        
         vec2 q = vUv - 0.5; c *= 1.0 - vig * dot(q, q) * 2.2;
         c = mix(c, vec3(1.0), flash);
-        c = pow(c, vec3(1.0/2.2));
+        c = pow(max(c, vec3(0.0)), vec3(1.0/2.2));
+        float gr = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5; c += gr * 0.012;
         gl_FragColor = vec4(c, 1.0); }`
     });
   }
@@ -168,6 +174,65 @@ class Post {
   }
 }
 
+/* --- Reflejo plano del suelo (y = 0), lo comparten todos los suelos brillantes --- */
+class Mirror {
+  constructor(r, scale) {
+    this.r = r; this.scale = scale;
+    this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
+    this.cam = new THREE.PerspectiveCamera(); this.cam.matrixAutoUpdate = true;
+    this.texMat = new THREE.Matrix4(); this.hide = []; this.enabled = true;
+    this.uniforms = { reflTex: { value: this.rt.texture }, reflMat: { value: this.texMat }, reflOn: { value: 1 } };
+  }
+  setSize(w, h) { this.rt.setSize(Math.max(2, Math.floor(w * this.scale)), Math.max(2, Math.floor(h * this.scale))); }
+  render(scene, camera) {
+    const u = this.uniforms;
+    if (!this.enabled || camera.position.y < 0.05) { u.reflOn.value = 0; return; }
+    u.reflOn.value = 1;
+    const cam = this.cam, N = _mN.set(0, 1, 0);
+    const cp = _mA.setFromMatrixPosition(camera.matrixWorld);
+    const rot = _mR.extractRotation(camera.matrixWorld);
+    const look = _mB.set(0, 0, -1).applyMatrix4(rot).add(cp);
+    const view = _mC.copy(cp).negate().reflect(N).negate();          // posición reflejada
+    const tgt = _mD.copy(look).negate().reflect(N).negate();
+    cam.position.copy(view); cam.up.set(0, 1, 0).applyMatrix4(rot).reflect(N); cam.lookAt(tgt);
+    cam.near = camera.near; cam.far = camera.far; cam.updateMatrixWorld(); cam.projectionMatrix.copy(camera.projectionMatrix);
+    this.texMat.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+    // plano de recorte oblicuo (no dibuja lo que hay bajo el suelo)
+    const pl = _mP.setFromNormalAndCoplanarPoint(N, _mE.set(0, 0.0, 0)).applyMatrix4(cam.matrixWorldInverse);
+    const cl = _mQ.set(pl.normal.x, pl.normal.y, pl.normal.z, pl.constant), e = cam.projectionMatrix.elements, q = _mS;
+    q.x = (Math.sign(cl.x) + e[8]) / e[0]; q.y = (Math.sign(cl.y) + e[9]) / e[5]; q.z = -1; q.w = (1 + e[10]) / e[14];
+    cl.multiplyScalar(2 / cl.dot(q)); e[2] = cl.x; e[6] = cl.y; e[10] = cl.z + 1 - 0.003; e[14] = cl.w;
+    for (const m of this.hide) m.visible = false;
+    const fog = scene.fog; const r = this.r, tm = r.toneMapping;
+    r.setRenderTarget(this.rt); r.render(scene, cam); r.setRenderTarget(null);
+    for (const m of this.hide) m.visible = true;
+  }
+}
+const _mN = new THREE.Vector3(), _mA = new THREE.Vector3(), _mB = new THREE.Vector3(), _mC = new THREE.Vector3(), _mD = new THREE.Vector3(), _mE = new THREE.Vector3(), _mR = new THREE.Matrix4(), _mP = new THREE.Plane(), _mQ = new THREE.Vector4(), _mS = new THREE.Vector4();
+// añade el reflejo a un material de suelo (Standard o Shader)
+function addReflection(mat, k, blur) {
+  if (!World.mirror) return mat;
+  const MU = World.mirror.uniforms;
+  const fragHead = `uniform sampler2D reflTex; uniform mat4 reflMat; uniform float reflOn; varying vec3 vReflW;
+    vec3 reflSample(vec3 n, float bl){ vec4 p = reflMat * vec4(vReflW + vec3(n.x, 0.0, n.z) * 0.15, 1.0); vec2 uv = p.xy / p.w; vec2 o = vec2(bl) / vec2(textureSize(reflTex, 0));
+      vec3 c = texture2D(reflTex, uv).rgb * 0.4 + (texture2D(reflTex, uv + o).rgb + texture2D(reflTex, uv - o).rgb + texture2D(reflTex, uv + vec2(o.x, -o.y)).rgb + texture2D(reflTex, uv + vec2(-o.x, o.y)).rgb) * 0.15; return c * reflOn; }`;
+  const kk = k.toFixed(3), bb = (blur || 1.5).toFixed(2);
+  if (mat.isShaderMaterial) {
+    Object.assign(mat.uniforms, MU);
+    mat.vertexShader = mat.vertexShader.replace('void main(){', 'varying vec3 vReflW;\nvoid main(){ vReflW = (modelMatrix * vec4(position, 1.0)).xyz;');
+    mat.fragmentShader = mat.fragmentShader.replace('void main(){', fragHead + '\nvoid main(){').replace(/gl_FragColor = vec4\(col, 1\.0\); \}\s*$/, `gl_FragColor = vec4(col + reflSample(vec3(0.0), ${bb}) * ${kk}, 1.0); }`);
+    return mat;
+  }
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, MU);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vReflW;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvReflW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + fragHead)
+      .replace('#include <opaque_fragment>', `{ vec3 vv = normalize(cameraPosition - vReflW); float fr = 0.25 + 0.75 * pow(1.0 - max(vv.y, 0.0), 4.0); outgoingLight += reflSample(normal, ${bb} + roughnessFactor * 6.0) * ${kk} * fr; }\n#include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => 'refl' + kk + bb;
+  return mat;
+}
+
 /* --- Texturas procedurales --- */
 const Tex = {
   cache: {},
@@ -193,7 +258,7 @@ const Tex = {
   velvet() { return this.canvas(256, 256, (x, w, h) => { for (let i = 0; i < w; i++) { const l = 0.55 + 0.45 * Math.pow(Math.abs(Math.sin(i / w * Math.PI * 8)), 0.6); x.fillStyle = `rgb(${110 * l | 0},${8 * l | 0},${24 * l | 0})`; x.fillRect(i, 0, 1, h); } this.noiseFill(x, w, h, 6000, 0.08, 6); }); },
   stone() { return this.canvas(512, 512, (x, w, h) => { x.fillStyle = '#ece6da'; x.fillRect(0, 0, w, h); this.noiseFill(x, w, h, 40000, 0.07, 14); const r = rng(3); for (let i = 0; i < 40; i++) { x.fillStyle = `rgba(150,130,100,${r() * 0.08})`; x.beginPath(); x.arc(r() * w, r() * h, 10 + r() * 50, 0, TAU); x.fill(); } }); },
   panel() { return this.canvas(256, 256, (x, w, h) => { x.fillStyle = '#111116'; x.fillRect(0, 0, w, h); x.fillStyle = '#1d1d26'; for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) x.fillRect(i * 64 + 3, j * 128 + 3, 58, 122); }); },
-  asphalt() { return this.canvas(512, 512, (x, w, h) => { x.fillStyle = '#1e1f22'; x.fillRect(0, 0, w, h); this.noiseFill(x, w, h, 50000, 0.15, 31); }); },
+  asphalt() { return this.canvas(512, 512, (x, w, h) => { x.fillStyle = '#1e1f22'; x.fillRect(0, 0, w, h); this.noiseFill(x, w, h, 30000, 0.05, 31); }); },
   glow() {
     const t = this.canvas(64, 64, (x, w, h) => {
       const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -294,12 +359,13 @@ const World = {
   init(canvas) {
     const q = Q();
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: q === 'baja', powerPreference: 'high-performance', stencil: false, preserveDrawingBuffer: false });
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, q === 'ultra' ? 2.2 : q === 'alta' ? 1.6 : q === 'media' ? 1.2 : 0.9));
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, q === 'ultra' ? 2.75 : q === 'alta' ? 2.0 : q === 'media' ? 1.4 : 1.0));
     r.shadowMap.enabled = q === 'alta' || q === 'ultra';
     r.shadowMap.type = THREE.PCFShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;
     r.outputColorSpace = THREE.SRGBColorSpace;
-    this.post = q === 'baja' ? null : new Post(r, q === 'alta' || q === 'ultra');
+    this.post = q === 'baja' ? null : new Post(r, true);
+    this.mirror = (q === 'alta' || q === 'ultra') && Settings.refl !== false ? new Mirror(r, q === 'ultra' ? 0.6 : 0.42) : null;
     const s = this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 5000);
     s.fog = new THREE.Fog(0x05040c, 200, 1500);
@@ -327,7 +393,9 @@ const World = {
     const w = window.innerWidth, h = window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
-    if (this.post) { const pr = this.renderer.getPixelRatio(); this.post.setSize(Math.floor(w * pr), Math.floor(h * pr)); }
+    const pr = this.renderer.getPixelRatio();
+    if (this.post) this.post.setSize(Math.floor(w * pr), Math.floor(h * pr));
+    if (this.mirror) this.mirror.setSize(Math.floor(w * pr), Math.floor(h * pr));
   },
   // momento del día: 'noche' | 'atardecer' | 'dia'
   setTime(mode) {
@@ -394,6 +462,16 @@ const World = {
     const pv = Tex.get('concrete').clone(); pv.needsUpdate = true; pv.repeat.set((W + 16) / 4, (D + 16) / 4);
     const side = new THREE.Mesh(new THREE.PlaneGeometry(W + 16, D + 16), new THREE.MeshStandardMaterial({ map: pv, color: 0x6a6a70, roughness: 0.9 }));
     side.rotation.x = -Math.PI / 2; side.position.y = -0.015; side.receiveShadow = true; g.add(side);
+    // suelo de la parcela: baldosa de patio clara para ver bien dónde se construye
+    const lt = Tex.canvas(256, 256, (x, w, h) => { x.fillStyle = '#8c8a92'; x.fillRect(0, 0, w, h); Tex.noiseFill(x, w, h, 9000, 0.08, 17); x.fillStyle = 'rgba(30,26,40,0.55)'; for (let i = 0; i <= 4; i++) { x.fillRect(i * 64 - 1, 0, 2, h); x.fillRect(0, i * 64 - 1, w, 2); } });
+    lt.repeat.set(W / 4, D / 4);
+    const lot = new THREE.Mesh(new THREE.PlaneGeometry(W, D), addReflection(new THREE.MeshStandardMaterial({ map: lt, roughness: 0.55, metalness: 0.05, emissive: 0x2a2440, emissiveIntensity: 0.35 }), 0.12, 3));
+    lot.rotation.x = -Math.PI / 2; lot.position.y = -0.005; lot.receiveShadow = true; g.add(lot); this.lotFloor = lot;
+    if (this.mirror) this.mirror.hide.push(lot);
+    const edge = new GB(); const t = 0.12;
+    edge.box(new V3(0, 0.03, -D / 2), AX.x, AX.y, AX.z, W, 0.06, t); edge.box(new V3(0, 0.03, D / 2), AX.x, AX.y, AX.z, W, 0.06, t);
+    edge.box(new V3(-W / 2, 0.03, 0), AX.x, AX.y, AX.z, t, 0.06, D); edge.box(new V3(W / 2, 0.03, 0), AX.x, AX.y, AX.z, t, 0.06, D);
+    this.lotEdge = new THREE.Mesh(edge.build(), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x00e5ff).multiplyScalar(1.6) })); g.add(this.lotEdge);
     // calle delante (z+)
     const road = new THREE.Mesh(new THREE.PlaneGeometry(W + 400, 14), new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.75, metalness: 0.1 }));
     road.rotation.x = -Math.PI / 2; road.position.set(0, -0.01, D / 2 + 15); road.receiveShadow = true; g.add(road);
@@ -439,6 +517,7 @@ const World = {
     this.sky.position.copy(this.camera.position);
   },
   render() {
+    if (this.mirror) this.mirror.render(this.scene, this.camera);
     if (this.post) this.post.render(this.scene, this.camera);
     else this.renderer.render(this.scene, this.camera);
   }

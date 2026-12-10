@@ -220,7 +220,7 @@ const UI = {
     for (const [w, d, n] of [[60, 46, 'Mediana'], [90, 70, 'Grande'], [130, 100, 'Mega'], [170, 130, 'Gigante']]) {
       const ok = w >= L.w && d >= L.d;
       const o = el('div', 'opt' + (w === L.w ? ' s' : ''), `<b>${n}</b><small>${w} × ${d} m${ok ? '' : ' (más pequeña que la actual)'}</small>`, c);
-      o.onclick = () => { if (!ok) return this.toast('Solo se puede ampliar'); m.close(); Club.data.lot = { w, d }; World.buildLot(w, d); this.toast('Parcela ampliada a ' + w + ' × ' + d + ' m'); };
+      o.onclick = () => { if (!ok) return this.toast('Solo se puede ampliar'); m.close(); Club.data.lot = { w, d }; World.buildLot(w, d); App.buildGrid(); this.toast('Parcela ampliada a ' + w + ' × ' + d + ' m'); };
     }
   },
   renameClub() { this.prompt('Nombre de la discoteca', Club.data.name, (v) => { if (!v) return; Club.data.name = v; clubNameTex(); for (const it of Club.data.items) if (it.type === 'sign') Club.rebuildItem(it); this.refreshTop(); }); },
@@ -256,8 +256,12 @@ const UI = {
     const r = this.drawerRow; r.innerHTML = '';
     if (k === 'area') {
       const card = (e, n, fn) => { const c = el('div', 'card', `<div class="e">${e}</div>${n}`, r); c.onclick = () => { Sound.click(); fn(c); }; return c; };
-      card('🏛️', 'Nueva sala cubierta', (c) => { this.selCard(c); App.startArea('interior'); });
-      card('🌴', 'Nueva zona al aire libre', (c) => { this.selCard(c); App.startArea('exterior'); });
+      card('🏛️', 'Sala 20 × 15 m', () => App.quickArea(20, 15, 'interior'));
+      card('🏟️', 'Sala grande 32 × 24 m', () => App.quickArea(32, 24, 'interior'));
+      card('🏭', 'Nave 48 × 32 m', () => App.quickArea(48, 32, 'interior'));
+      card('🌴', 'Terraza 20 × 15 m', () => App.quickArea(20, 15, 'exterior'));
+      card('✏️', 'Dibujar sala a mano', (c) => { this.selCard(c); App.startArea('interior'); });
+      card('✏️🌴', 'Dibujar terraza a mano', (c) => { this.selCard(c); App.startArea('exterior'); });
       card('🌐', 'Ajustes del exterior', () => this.inspectExterior());
       for (const a of Club.data.areas) card(a.type === 'interior' ? '🎵' : '🌙', esc(a.name), () => { this.closeDrawer(); App.selectArea(a); });
     } else {
@@ -320,15 +324,17 @@ const UI = {
     const d = ITEMS[it.type];
     let tmr = 0; const prev = JSON.parse(JSON.stringify(it.p));
     this.openInsp(d.name, d.icon, (bd) => {
+      if (d.desc) el('p', null, d.desc, bd).style.cssText = 'color:var(--mu);margin:0 0 6px;font-size:12px;line-height:1.35';
       if (!d.params.length) el('p', null, 'Este objeto no tiene ajustes.', bd).style.color = 'var(--mu)';
       let pushed = false;
-      this.form(bd, it.p, d.params, (k) => {
+      this.form(el('div', null, null, bd), it.p, d.params, (k) => {
         if (!pushed) { pushed = true; const v = it.p[k]; it.p[k] = prev[k]; App.pushUndo(); it.p[k] = v; }
         const live = LIVE_KEYS.has(k) || (k === 'color' && !COLOR_REBUILD.has(it.type)) || (k === 'color' && ['par', 'mh_beam'].includes(it.type));
         if (live && !(k === 'color' && COLOR_REBUILD.has(it.type))) return;
         clearTimeout(tmr); tmr = setTimeout(() => { Club.rebuildItem(it); App.markSel(); }, 220);
       });
     }, (ft) => {
+      if (d.test) this.btn(ft, '▶ Probar', () => { it._test = d.test; }, 'sm cy');
       this.btn(ft, '✥ Mover', () => { App.startMove(it); }, 'sm');
       this.btn(ft, '⟳', () => { App.pushUndo(); it.rot = ((it.rot || 0) + Math.PI / 4) % TAU; Club.rebuildItem(it); App.markSel(); }, 'sm');
       this.btn(ft, '⧉ Duplicar', () => { const [w] = Club.footprint(it); const n = Club.addItem(it.type, it.x + Math.max(1, w) * Math.cos(it.rot || 0), it.z - Math.max(1, w) * Math.sin(it.rot || 0), it.rot, JSON.parse(JSON.stringify(it.p))); App.select(n); }, 'sm');
@@ -340,7 +346,7 @@ const UI = {
     let tmr = 0, pushed = false; const prev = JSON.parse(JSON.stringify(a));
     this.openInsp(a.name, a.type === 'interior' ? '🏛️' : '🌴', (bd) => {
       el('p', null, `${a.w} × ${a.d} m · ${a.w * a.d} m² · aforo máx. ${Math.round(a.w * a.d * 1.2)}`, bd).style.cssText = 'color:var(--mu);margin:0 0 4px;font-size:12px';
-      this.form(bd, a, AREA_PARAMS, (k) => {
+      this.form(el('div', null, null, bd), a, AREA_PARAMS, (k) => {
         if (!pushed) { pushed = true; const cur = Object.assign({}, a); Object.assign(a, prev); App.pushUndo(); Object.assign(a, cur); }
         if (['style', 'pal', 'haze'].includes(k)) { if (k === 'style') this.toast('🎵 ' + STYLES[a.style].name); return; }
         if (k === 'type') { if (a.type === 'exterior' && ['madera', 'marmol', 'moqueta', 'led', 'cristal'].includes(a.floor)) a.floor = 'tarima'; }
@@ -356,7 +362,7 @@ const UI = {
     const E = Club.data.ext;
     this.openInsp('Exterior y ambiente', '🌐', (bd) => {
       el('p', null, 'Música y luces de lo que pongas fuera de las salas. También el momento del día.', bd).style.color = 'var(--mu)';
-      this.form(bd, E, [{ k: 'style', n: 'Música exterior', t: 'sel', o: STYLE_OPTS }, { k: 'pal', n: 'Paleta de luces', t: 'sel', o: PAL_OPTS }], () => { });
+      this.form(el('div', null, null, bd), E, [{ k: 'style', n: 'Música exterior', t: 'sel', o: STYLE_OPTS }, { k: 'pal', n: 'Paleta de luces', t: 'sel', o: PAL_OPTS }], () => { });
       const t = { time: Club.data.time };
       this.form(el('div', null, null, bd), t, [{ k: 'time', n: 'Momento del día', t: 'sel', o: [['noche', 'Noche'], ['atardecer', 'Atardecer'], ['dia', 'Día']] }], (k, v) => { Club.data.time = v; World.setTime(v); this.refreshTop(); });
     });

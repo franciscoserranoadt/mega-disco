@@ -100,11 +100,14 @@ const Club = {
   buildArea(a) {
     const g = new THREE.Group(); this.root.add(g);
     const o = { a, g, walls: [], screens: [], mats: [] };
-    const fm = this.floorMat(a); o.mats.push(fm); o.floorLed = a.floor === 'led' ? fm : null;
+    const fm = this.floorMat(a); o.mats.push(fm);
+    const RK = { cristal: [0.85, 1], marmol: [0.55, 2], led: [0.45, 1.5], baldosa: [0.3, 2.5], madera: [0.22, 3], moqueta: [0, 0], hormigon: [0.12, 4], tarima: [0.1, 4], piedra: [0.12, 4] }[a.floor];
+    if (RK && RK[0] > 0) addReflection(fm, RK[0], RK[1]); o.floorLed = a.floor === 'led' ? fm : null;
     if (o.floorLed) fm.uniforms.n.value = 1; // pista LED: losetas de 1 m (uv en metros)
     const fg = new THREE.PlaneGeometry(a.w, a.d); fg.rotateX(-Math.PI / 2);
     if (o.floorLed) { const uv = fg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * a.w, uv.getY(i) * a.d); }
-    const fl = mesh(fg, fm, g, a.x + a.w / 2, 0.01, a.z + a.d / 2, false); fl.receiveShadow = true; fl.renderOrder = 0;
+    const fl = mesh(fg, fm, g, a.x + a.w / 2, 0.01, a.z + a.d / 2, false); fl.receiveShadow = true; fl.renderOrder = 0; o.floor = fl;
+    if (World.mirror) World.mirror.hide.push(fl);
     o.walls = new THREE.Group(); g.add(o.walls);
     // techo (sólo se ve en vista cliente)
     if (a.type === 'interior') {
@@ -127,6 +130,7 @@ const Club = {
   },
   disposeArea(o) {
     if (!o) return;
+    if (World.mirror && o.floor) World.mirror.hide = World.mirror.hide.filter(m => m !== o.floor);
     this.root.remove(o.g);
     o.g.traverse(m => { if (m.geometry) m.geometry.dispose(); });
     o.mats.forEach(m => m.dispose()); o.screens.forEach(s => s.dispose());
@@ -138,7 +142,7 @@ const Club = {
     for (const a of this.data.areas) {
       const o = this.areaObjs.get(a.id); if (!o) continue;
       o.walls.traverse(m => { if (m.geometry) m.geometry.dispose(); });
-      o.walls.clear(); o.screens.forEach(s => s.dispose()); o.screens = []; o.sides = [];
+      o.walls.clear(); o.screens.forEach(s => s.dispose()); o.screens = []; o.sides = []; o.segs = [];
       const sides = [
         { a: new V3(a.x, 0, a.z), dir: AX.x, L: a.w, n: new V3(0, 0, -1) },
         { a: new V3(a.x, 0, a.z + a.d), dir: AX.x, L: a.w, n: new V3(0, 0, 1) },
@@ -178,6 +182,7 @@ const Club = {
           const c = s.a.clone().addScaledVector(s.dir, (sgm[0] + sgm[1]) / 2).addScaledVector(s.n, 0.15); c.y = y0 + hh / 2;
           const geo = new THREE.BoxGeometry(along === 'x' ? L + (sgm[2] ? 0 : 0.3) : 0.3, hh, along === 'x' ? 0.3 : L + (sgm[2] ? 0 : 0.3));
           const w = mesh(geo, mat, sg, c.x, c.y, c.z); w.userData.y0 = y0;
+          if (!y0 && !(ext && a.fence === 'seto' && false)) { const p0 = s.a.clone().addScaledVector(s.dir, sgm[0]).addScaledVector(s.n, 0.15), p1 = s.a.clone().addScaledVector(s.dir, sgm[1]).addScaledVector(s.n, 0.15); o.segs.push([p0.x, p0.z, p1.x, p1.z]); }
           // pantallas LED en pared
           if (!ext && a.wall === 'led' && !sgm[2] && L > 2 && hh > 2) {
             const sc = new Screen(sg, L - 0.4, Math.min(hh - 1.5, 6), c.x - s.n.x * 0.16, 1 + Math.min(hh - 1.5, 6) / 2, c.z - s.n.z * 0.16, 'auto');
@@ -197,14 +202,16 @@ const Club = {
     for (const [, o] of this.areaObjs) {
       if (!o.sides) continue;
       const a = o.a, cx = a.x + a.w / 2, cz = a.z + a.d / 2;
+      const inside = camPos.x > a.x - 0.4 && camPos.x < a.x + a.w + 0.4 && camPos.z > a.z - 0.4 && camPos.z < a.z + a.d + 0.4 && camPos.y < (a.type === 'interior' ? a.h : 3);
+      o.inside = inside;
       for (const s of o.sides) {
         let want = 1;
-        if (!full && a.type === 'interior') { const dx = camPos.x - cx, dz = camPos.z - cz, L = Math.hypot(dx, dz) || 1; const f = (dx * s.n.x + dz * s.n.z) / L; if (f > 0.25) want = Math.min(1, 1.1 / s.h); }
+        if (!full && !inside && a.type === 'interior') { const dx = camPos.x - cx, dz = camPos.z - cz, L = Math.hypot(dx, dz) || 1; const f = (dx * s.n.x + dz * s.n.z) / L; if (f > 0.25) want = Math.min(1, 1.1 / s.h); }
         s.k += (want - s.k) * 0.15;
         for (const m of s.g.children) { if (m.userData.trim) { m.position.y = Math.max(0.5, s.h * s.k - 0.15); continue; } if (m.userData.y0 == null) continue; const y0 = m.userData.y0; if (y0 > 0) { m.visible = s.k > 0.6; continue; } m.scale.y = Math.max(0.02, s.k); m.position.y = s.h * s.k / 2; }
       }
       if (o.label) o.label.visible = Cam.mode === 'libre';
-      if (o.roof) { o.roof.visible = !!full; o.cover.visible = !!this.showRoofs && !full; }
+      if (o.roof) { o.roof.visible = !!full || inside; o.cover.visible = !!this.showRoofs && !full && !inside; }
     }
   },
   /* ---------- objetos ---------- */
@@ -325,6 +332,22 @@ const Club = {
       for (const it of blocks) if (this.inFootprint(it, x, z, 0.35)) return true;
       return false;
     };
+  },
+  // ¿se puede estar en (x,z)? (vista cliente)
+  walkable(x, z) {
+    for (const [, o] of this.items) {
+      const d = ITEMS[o.it.type]; if (!d || !d.block || d.stage || (o.R.top != null && o.R.top <= 1.3)) continue;
+      if (this.inFootprint(o.it, x, z, 0.25)) return false;
+    }
+    for (const [, o] of this.areaObjs) {
+      if (!o.segs) continue;
+      for (const s of o.segs) {
+        const dx = s[2] - s[0], dz = s[3] - s[1], L2 = dx * dx + dz * dz || 1;
+        const t = clamp(((x - s[0]) * dx + (z - s[1]) * dz) / L2, 0, 1);
+        if (Math.hypot(x - s[0] - dx * t, z - s[1] - dz * t) < 0.45) return false;
+      }
+    }
+    return true;
   },
   performerTarget(from, t) {
     const P = (this.performers || []).filter(p => p.distanceTo(from) < 45);

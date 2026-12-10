@@ -7,7 +7,12 @@ const Cam = {
     if (this.mode === 'cliente') {
       const w = this.walk, sp = 4.2;
       const f = new V3(-Math.sin(w.yaw), 0, -Math.cos(w.yaw)), r = new V3(-f.z, 0, f.x);
-      w.p.addScaledVector(f, w.mv.y * sp * dt).addScaledVector(r, w.mv.x * sp * dt);
+      const mx = (f.x * w.mv.y + r.x * w.mv.x) * sp * dt, mz = (f.z * w.mv.y + r.z * w.mv.x) * sp * dt;
+      if (mx || mz) { // choca con barras, paredes, sofás… y resbala a lo largo
+        if (!Club.walkable(w.p.x, w.p.z) || Club.walkable(w.p.x + mx, w.p.z + mz)) { w.p.x += mx; w.p.z += mz; }
+        else if (Club.walkable(w.p.x + mx, w.p.z)) w.p.x += mx;
+        else if (Club.walkable(w.p.x, w.p.z + mz)) w.p.z += mz;
+      }
       const L = Club.data.lot; w.p.x = clamp(w.p.x, -L.w / 2 - 6, L.w / 2 + 6); w.p.z = clamp(w.p.z, -L.d / 2 - 6, L.d / 2 + 20);
       // altura: sube a escenarios/tarimas
       let gy = 0; for (const [, o] of Club.items) if (o.R.top != null && Club.inFootprint(o.it, w.p.x, w.p.z, 0)) gy = Math.max(gy, o.R.top);
@@ -92,7 +97,8 @@ const App = {
     this.ghost = new THREE.Group(); s.add(this.ghost); this.ghost.visible = false;
     this.ghostFill = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x00ff88, transparent: true, opacity: 0.25, depthWrite: false, fog: false }));
     this.ghostFill.position.y = 0.05; this.ghost.add(this.ghostFill);
-    this.ghostLine = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0)), new THREE.LineBasicMaterial({ color: 0x00ff88, fog: false }));
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 1, 0], 3));
+    this.ghostLine = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x00ff88, fog: false }));
     this.ghost.add(this.ghostLine);
     this.ghostArrow = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.6, 3).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x00ff88, fog: false })); this.ghostArrow.position.y = 0.1; this.ghost.add(this.ghostArrow);
     // selección
@@ -102,7 +108,7 @@ const App = {
     this.rectLine = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0)), new THREE.LineBasicMaterial({ color: 0xff2bd6, fog: false }));
     s.add(this.rect); s.add(this.rectLine); this.rect.visible = this.rectLine.visible = false;
     // rejilla de la parcela en modo construcción
-    this.grid = new THREE.GridHelper(400, 400, 0x5a3a8a, 0x2a1a44); this.grid.position.y = 0.02; this.grid.material.transparent = true; this.grid.material.opacity = 0.35; this.grid.material.depthWrite = false; s.add(this.grid); this.grid.visible = false;
+    this.grid = new THREE.Group(); s.add(this.grid); this.grid.visible = false;
   },
   /* ---------- deshacer ---------- */
   undoStack: [],
@@ -113,12 +119,29 @@ const App = {
     UI.undoBtn.style.opacity = this.undoStack.length ? 1 : 0.4;
   },
   /* ---------- partida ---------- */
+  buildGrid() {
+    this.grid.clear(); const L = Club.data.lot, P = [], C = [];
+    for (let x = -L.w / 2; x <= L.w / 2 + 0.01; x++) { const k = x % 5 === 0 ? 0.4 : 0.12; P.push(x, 0.03, -L.d / 2, x, 0.03, L.d / 2); C.push(0, k, k * 1.2, 0, k, k * 1.2); }
+    for (let z = -L.d / 2; z <= L.d / 2 + 0.01; z++) { const k = z % 5 === 0 ? 0.4 : 0.12; P.push(-L.w / 2, 0.03, z, L.w / 2, 0.03, z); C.push(0, k, k * 1.2, 0, k, k * 1.2); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    this.grid.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false, fog: false, blending: THREE.AdditiveBlending })));
+  },
+  // sala rápida: crea una sala de tamaño fijo cerca del centro de la pantalla
+  quickArea(w, d, type) {
+    const L = Club.data.lot; const cx = Math.round(Cam.target.x), cz = Math.round(Cam.target.z);
+    for (let r = 0; r < 60; r++) for (let k = 0; k < Math.max(1, r * 8); k++) {
+      const a = k / Math.max(1, r * 8) * TAU, x = Math.round(cx + Math.cos(a) * r - w / 2), z = Math.round(cz + Math.sin(a) * r - d / 2);
+      const R = { x: clamp(x, -L.w / 2, L.w / 2 - w), z: clamp(z, -L.d / 2, L.d / 2 - d), w, d };
+      if (Club.canPlaceArea(R)) { const ar = Club.addArea(R, type === 'exterior' ? { type: 'exterior', floor: 'tarima', style: 'chill', pal: 'ibiza', name: 'Terraza ' + (Club.data.areas.length + 1), haze: 0.4 } : null); UI.closeDrawer(); this.selectArea(ar); Cam.goalDist = Math.max(w, d) * 1.6; UI.toast('✅ ' + esc(ar.name) + ' creada (' + w + ' × ' + d + ' m) · ahora elige música, suelo y paredes'); UI.refreshTop(); return ar; }
+    }
+    UI.toast('⛔ No cabe: amplía la parcela (☰ → Ampliar parcela) o haz la sala más pequeña'); return null;
+  },
   startGame(data, slot) {
-    this.slot = slot; Club.load(data); this.playing = true; this.undoStack = []; UI.undoBtn.style.opacity = 0.4;
+    this.slot = slot; Club.load(data); this.buildGrid(); this.playing = true; this.undoStack = []; UI.undoBtn.style.opacity = 0.4;
     Show.party = false; Sound.setPlaying(false);
     Cam.mode = 'libre'; const L = data.lot; Cam.goal.set(0, 0, 0); Cam.target.set(0, 0, 0); Cam.goalDist = Cam.dist = Math.max(L.w, L.d) * 0.85; Cam.goalPhi = Cam.phi = 0.8; Cam.goalTheta = Cam.theta = 1.1;
     UI.hideMenu(); this.cancelTool(); this.deselect();
-    if (!data.areas.length) setTimeout(() => UI.toast('👉 Empieza creando una sala: pulsa 🏛️ Salas', 4000), 600);
+    if (!data.areas.length) { this.grid.visible = true; setTimeout(() => { UI.openCat('area'); UI.toast('👉 Paso 1: crea tu primera sala. Elige un tamaño rápido o dibújala con el dedo', 6000); }, 500); }
     this.save(true);
   },
   loadSlot(id) { const d = Saves.load(id); if (!d) return UI.toast('No se pudo cargar la partida'); this.startGame(d, id); UI.toast('📂 ' + esc(d.name)); },
@@ -159,10 +182,45 @@ const App = {
   /* ---------- herramientas ---------- */
   startPlace(type) {
     if (Cam.mode !== 'libre') { Cam.mode = 'libre'; UI.refreshTop(); }
-    this.deselect(); this.mode = 'place'; this.placeType = type; this.placeRot = this.placeRot || 0;
+    this.deselect(); this.mode = 'place'; this.placeType = type; this.placeRot = this.placeRot || 0; this.placeP = {};
     const d = ITEMS[type];
-    this.ghost.visible = false; this.grid.visible = true;
-    UI.showBar(`${d.icon} Toca el suelo para colocar: <b>${d.name}</b>`, [['⟳ Girar', () => { this.placeRot = (this.placeRot + Math.PI / 4) % TAU; this.updateGhost(); }], ['✓ Hecho', () => this.cancelTool(), 'on']]);
+    this.grid.visible = true; this.ghostKey = null; UI.closeDrawer();
+    if (Cam.goalDist > 45) Cam.goalDist = 38;
+    // el holograma aparece en el centro de la pantalla
+    const L = Club.data.lot; this.updateGhost(new V3(clamp(Cam.target.x, -L.w / 2 + 1, L.w / 2 - 1), 0, clamp(Cam.target.z, -L.d / 2 + 1, L.d / 2 - 1)));
+    this.placeBar();
+  },
+  placeBar() {
+    const d = ITEMS[this.placeType], B = [['⟳', () => { this.placeRot = (this.placeRot + Math.PI / 4) % TAU; this.updateGhost(); }]];
+    if (d.hang || d.params.some(p => p.k === 'h')) {
+      B.push(['▲', () => { this.placeP.h = Math.min(25, this.ghostH + 0.5); this.updateGhost(); this.placeBar(); }], ['▼', () => { this.placeP.h = Math.max(1.5, this.ghostH - 0.5); this.updateGhost(); this.placeBar(); }]);
+    }
+    B.push(['✓ COLOCAR', () => this.placeHere(), 'on'], ['✕', () => this.cancelTool()]);
+    const h = d.hang ? ` · altura <b>${fmt(this.ghostH || 0, 1)} m</b>` : '';
+    UI.showBar(`${d.icon} <b>${d.name}</b>${h}<br><small style="color:var(--mu)">Arrastra el holograma con el dedo y pulsa COLOCAR</small>`, B);
+  },
+  placeHere() {
+    if (!this.ghostOk) return UI.toast('⛔ Fuera de la parcela: muévelo dentro');
+    const p = this.ghostP, [x, z] = this.snapXZ(p);
+    const it = Club.addItem(this.placeType, x, z, this.placeRot, Object.assign({}, this.placeP));
+    Sound.pop(); vibrate(20); this.lastPlaced = it; UI.refreshTop();
+    UI.toast('✅ Colocado · arrastra el holograma para poner otro, o ✕ para terminar', 2600);
+    this.ghostKey = null; this.updateGhost();
+  },
+  // holograma 3D del objeto a colocar (con su altura real)
+  buildGhostModel(x, z) {
+    if (this.ghostModel) { this.ghost.remove(this.ghostModel); this.ghostModel.traverse(m => { if (m.geometry && m.geometry !== BEAM_GEO && m.geometry !== SPOT_GEO && !Object.values(HEAD_GEO).includes(m.geometry)) m.geometry.dispose(); }); this.ghostModel = null; }
+    const d = ITEMS[this.placeType], it = { id: -1, type: this.placeType, x, z, rot: 0, p: Object.assign({}, this.placeP) };
+    for (const p of d.params) if (it.p[p.k] === undefined && p.d !== undefined) it.p[p.k] = p.d;
+    const ctx = Club.ctxFor(it);
+    this.ghostH = d.hang ? mountH(it, ctx, 7) : 0;
+    let R; try { R = d.build(it, ctx); } catch (e) { R = { g: new THREE.Group() }; }
+    try { R.dispose && R.dispose(); } catch (e) { }
+    if (!this.holoMat) { this.holoMat = new THREE.MeshBasicMaterial({ color: 0x00ffaa, transparent: true, opacity: 0.4, depthWrite: false, fog: false }); this.holoPts = new THREE.PointsMaterial({ color: 0x00ffaa, size: 0.2, transparent: true, opacity: 0.6, fog: false }); }
+    R.g.traverse(m => { if (m.isMesh) { m.material = this.holoMat; m.castShadow = m.receiveShadow = false; } else if (m.isPoints) m.material = this.holoPts; else if (m.isSprite) m.visible = false; });
+    this.ghostModel = R.g; this.ghost.add(R.g);
+    // línea de altura para lo que va colgado
+    this.ghostLine.visible = !!d.hang; if (d.hang) { this.ghostLine.scale.set(1, Math.max(0.1, this.ghostH), 1); }
   },
   startArea(type, existing) {
     if (Cam.mode !== 'libre') { Cam.mode = 'libre'; UI.refreshTop(); }
@@ -172,7 +230,7 @@ const App = {
     UI.showBar(ex ? `↔ Arrastra para dibujar el nuevo tamaño de <b>${esc(ex.name)}</b>` : `${type === 'interior' ? '🏛️' : '🌴'} <b>Arrastra con un dedo</b> sobre el suelo para dibujar la ${type === 'interior' ? 'sala' : 'zona exterior'}`, [['✕ Cancelar', () => this.cancelTool()]]);
   },
   startMove(it) { this.mode = 'move'; this.moving = it; UI.closeInsp(); this.grid.visible = true; UI.showBar(`✥ Toca o arrastra para mover: <b>${ITEMS[it.type].name}</b>`, [['⟳', () => { it.rot = ((it.rot || 0) + Math.PI / 4) % TAU; Club.rebuildItem(it); }], ['✓ Hecho', () => { const m = this.moving; this.cancelTool(); this.select(m); }, 'on']]); },
-  cancelTool() { this.mode = 'select'; this.ghost.visible = false; this.rect.visible = this.rectLine.visible = false; this.grid.visible = false; this.moving = null; UI.hideBar(); if (UI.drawer && UI.curCat) for (const x of UI.drawerRow.children) x.classList.remove('sel'); UI.refreshTop(); },
+  cancelTool() { if (this.ghostModel) { this.ghost.remove(this.ghostModel); this.ghostModel = null; } this.ghostKey = null; this.mode = 'select'; this.ghost.visible = false; this.rect.visible = this.rectLine.visible = false; this.grid.visible = false; this.moving = null; UI.hideBar(); if (UI.drawer && UI.curCat) for (const x of UI.drawerRow.children) x.classList.remove('sel'); UI.refreshTop(); },
   select(it) { this.sel = it; this.selArea = null; this.markSel(); UI.inspectItem(it); },
   selectArea(a) { this.sel = null; this.selArea = a; this.markSel(); UI.inspectArea(a); Cam.focusOn(a.x + a.w / 2, a.z + a.d / 2); },
   deselect() { this.sel = null; this.selArea = null; this.selBox.visible = false; UI.closeInsp(); },
@@ -186,13 +244,14 @@ const App = {
   updateGhost(p) {
     if (p) this.ghostP = p; p = this.ghostP; if (!p) return;
     const d = ITEMS[this.placeType]; const [x, z] = this.snapXZ(p);
+    const a = Club.areaAt(x, z), key = (a ? a.id : 0) + '|' + JSON.stringify(this.placeP);
+    if (key !== this.ghostKey) { this.ghostKey = key; this.buildGhostModel(x, z); if (this.mode === 'place' && UI.bar.style.display !== 'none') this.placeBar(); }
     const w = d.w, dd = d.d;
     this.ghost.position.set(x, 0, z); this.ghost.rotation.y = this.placeRot;
-    this.ghostFill.scale.set(w, 1, dd); const a = Club.areaAt(x, z);
-    const H = d.hang ? (a && a.type === 'interior' ? a.h - 0.5 : 7) : Math.min(3, Math.max(w, dd) * 0.5);
-    this.ghostLine.scale.set(w, H, dd); this.ghostArrow.position.set(0, 0.1, dd / 2 + 0.5);
-    const ok = this.inLot(x, z); const c = ok ? 0x00ff88 : 0xff3355;
+    this.ghostFill.scale.set(w, 1, dd); this.ghostArrow.position.set(0, 0.1, dd / 2 + 0.5);
+    const ok = this.ghostOk = this.inLot(x, z); const c = ok ? 0x00ffaa : 0xff3355;
     this.ghostFill.material.color.set(c); this.ghostLine.material.color.set(c); this.ghostArrow.material.color.set(c);
+    if (this.holoMat) { this.holoMat.color.set(c); this.holoMat.opacity = 0.3 + 0.15 * Math.sin(World.t * 5); }
     this.ghost.visible = true; return ok;
   },
   updateRect(a, b) {
@@ -278,7 +337,7 @@ const App = {
           UI.refreshTop();
         } else { this.rect.visible = this.rectLine.visible = false; }
       } else if (g.placing) {
-        const gp = this.ground(p.x, p.y); if (gp) { const ok = this.updateGhost(gp); if (ok) { const [x, z] = this.snapXZ(gp); const it = Club.addItem(this.placeType, x, z, this.placeRot); Sound.pop(); vibrate(20); this.lastPlaced = it; UI.refreshTop(); } else UI.toast('Fuera de la parcela'); }
+        const gp = this.ground(p.x, p.y); if (gp) this.updateGhost(gp);
       } else if (g.moveItem && tap) {
         const gp = this.ground(p.x, p.y); if (gp) { const [x, z] = this.snapXZ(gp); if (this.inLot(x, z)) { this.pushUndo(); Club.moveItem(g.moveItem, x, z); } }
       } else if (this.mode === 'select' && tap && Cam.mode === 'libre') {
@@ -317,6 +376,7 @@ const App = {
       const fps = this.fpsN / this.fpsT; this.fpsT = 0; this.fpsN = 0;
       if (Settings.fps) UI.fpsEl.textContent = Math.round(fps) + ' FPS · ' + People.n + ' pers.';
       this.slowT = fps < 24 ? this.slowT + 1 : Math.max(0, this.slowT - 1);
+      if (this.slowT >= 4 && World.mirror && World.mirror.enabled) { World.mirror.enabled = false; this.slowT = 0; }
       if (this.slowT >= 4) { const r = World.renderer, pr = r.getPixelRatio(); if (pr > 0.8) { r.setPixelRatio(Math.max(0.8, pr * 0.85)); World.resize(); } this.slowT = 0; }
     }
     if (Cam.mode === 'cliente' && this.keys) { const k = this.keys; const mv = Cam.walk.mv; if (k.w || k.s || k.a || k.d) mv.set((k.d ? 1 : 0) - (k.a ? 1 : 0), (k.w ? 1 : 0) - (k.s ? 1 : 0), 0); }
@@ -328,6 +388,9 @@ const App = {
     Sound.setMuffle(Cam.mode === 'libre' ? clamp((Cam.dist - 90) / 200, 0, 0.5) : (Cam.mode === 'cliente' && !this.heardArea ? 0.4 : 0));
     if (Club.dirtyPeople) { Club.rebuildPeople(); if (this.playing) UI.refreshTop(); }
     World.update(dt, fp);
+    { const base = { dia: 0.9, atardecer: 0.7, noche: 0.6 }[World.mode] || 0.6; const want = base * (Show.party ? 1 : 1.7); World.hemi.intensity += (want - World.hemi.intensity) * Math.min(1, dt * 3); }
+    if (this.playing) this.grid.visible = this.mode !== 'select' || Club.data.areas.length === 0;
+    if (this.mode === 'place' && this.holoMat) this.holoMat.opacity = 0.3 + 0.15 * Math.sin(World.t * 5);
     Show.update(dt, this.heardArea);
     People.update(dt);
     FX.update(dt);

@@ -175,7 +175,7 @@ def('led_col', {
 });
 
 /* ---------- Efectos ---------- */
-def('fog_low', {
+def('fog_low', { desc: 'Humo denso que se arrastra por el suelo, como hielo seco. Se tiñe con los colores de la sala.',
   cat: 'efectos', name: 'Humo bajo (hielo seco)', icon: '🌫️', w: 1, d: 1, params: [{ k: 'dens', n: 'Cantidad', t: 'range', min: 0.2, max: 2, step: 0.1, d: 1 }, { k: 'trig', n: 'Cuándo', t: 'sel', o: [['siempre', 'Siempre'], ['break', 'En los parones (break)'], ['drop', 'En el drop']], d: 'siempre' }],
   build(it, ctx) {
     const g = new THREE.Group(); mesh(new THREE.BoxGeometry(0.6, 0.35, 0.4), M.dark, g, 0, 0.18, 0); mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.2, 8).rotateX(Math.PI / 2), M.metal, g, 0, 0.15, 0.28);
@@ -190,11 +190,11 @@ def('fog_low', {
     };
   }
 });
-def('hazer', {
+def('hazer', { desc: 'Llena la sala de una neblina fina que hace que los haces de luz y los láseres se vean mucho más.',
   cat: 'efectos', name: 'Máquina de haze', icon: '🌁', w: 1, d: 1, params: [{ k: 'dens', n: 'Densidad', t: 'range', min: 0.2, max: 2, step: 0.1, d: 1 }],
   build(it) { const g = new THREE.Group(); mesh(new THREE.BoxGeometry(0.5, 0.4, 0.6), M.dark, g, 0, 0.2, 0); let acc = 0; const o = new V3(); return { g, update(S, dt) { S.hazeAdd += (it.p.dens || 1) * 0.35; if (!S.party) return; acc += dt * 1.5 * (it.p.dens || 1); g.updateWorldMatrix(true, false); while (acc > 1) { acc--; o.set(0, 0.5, 0).applyMatrix4(g.matrixWorld); FX.smoke.emit(o.x, o.y, o.z, (Math.random() - 0.5), 0.6, (Math.random() - 0.5), _col.setRGB(0.25, 0.25, 0.3), 10, 3, -0.05, 0.3, 1.2, 0.12); } } }; }
 });
-def('co2', {
+def('co2', { desc: 'Chorro blanco de CO2 hacia arriba durante un segundo. Ponlos en fila delante del escenario.', test: 1,
   cat: 'efectos', name: 'Chorro de CO2', icon: '❄️', w: 1, d: 1, params: [P_TRIG, { k: 'ang', n: 'Ángulo', t: 'range', min: -60, max: 60, step: 5, d: 0 }],
   build(it) {
     const g = new THREE.Group(); mesh(new THREE.CylinderGeometry(0.15, 0.2, 0.4, 12), M.dark, g, 0, 0.2, 0); mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.3, 8), M.metal, g, 0, 0.5, 0);
@@ -202,8 +202,8 @@ def('co2', {
     return { g, update(S, dt) { if (trigFire(it, S, 'co2')) { if (t <= 0) Sound.co2(); t = it.p.trig === 'siempre' ? 0.05 : 0.9; } if (t > 0) { t -= dt; g.updateWorldMatrix(true, false); o.set(0, 0.65, 0).applyMatrix4(g.matrixWorld); d.set(Math.sin((it.p.ang || 0) * DEG), Math.cos((it.p.ang || 0) * DEG), 0).transformDirection(g.matrixWorld); if (Math.random() < 0.6) Emit.co2(o.x, o.y, o.z, d); } } };
   }
 });
-def('flame', {
-  cat: 'efectos', name: 'Lanzallamas', icon: '🔥', w: 1, d: 1, params: [P_TRIG, { k: 'alto', n: 'Altura de llama', t: 'range', min: 2, max: 10, step: 0.5, d: 5 }],
+def('flame', { desc: 'Columna de fuego. Pruébalo con ▶ Probar o con 🔥 en el lateral.', test: 1,
+  cat: 'efectos', name: 'Lanzallamas', icon: '🔥', w: 1, d: 1, params: [P_TRIG, { k: 'alto', n: 'Altura de llama', t: 'range', min: 2, max: 10, step: 0.5, d: 4 }],
   build(it) {
     const g = new THREE.Group(); mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), M.dark, g, 0, 0.25, 0); mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.4, 10), M.metal, g, 0, 0.7, 0);
     const pilot = glowMat(0x3a6aff, 2); mesh(new THREE.SphereGeometry(0.05, 8, 6), pilot, g, 0, 0.93, 0, false);
@@ -211,7 +211,7 @@ def('flame', {
     return { g, update(S, dt) { if (trigFire(it, S, 'flame')) { if (t <= 0.2) Sound.flame(); t = 0.55; } if (t > 0) { t -= dt; g.updateWorldMatrix(true, false); o.set(0, 0.95, 0).applyMatrix4(g.matrixWorld); Emit.flame(o.x, o.y, o.z, (it.p.alto || 5) * 1.1, 1.1); S.fire = Math.max(S.fire, 1); S.firePos = o; } } };
   }
 });
-def('sparkular', {
+def('sparkular', { desc: 'Fuente de chispas frías (sin calor) durante unos segundos.', test: 1,
   cat: 'efectos', name: 'Chispas frías', icon: '🎇', w: 1, d: 1, params: [P_TRIG, { k: 'alto', n: 'Altura', t: 'range', min: 1, max: 6, step: 0.5, d: 3 }, { k: 'dur', n: 'Duración (s)', t: 'range', min: 1, max: 10, step: 0.5, d: 4 }],
   build(it) {
     const g = new THREE.Group(); mesh(new THREE.BoxGeometry(0.4, 0.3, 0.4), M.dark, g, 0, 0.15, 0);
@@ -219,7 +219,7 @@ def('sparkular', {
     return { g, update(S, dt) { if (trigFire(it, S, 'pyro')) { if (t <= 0) Sound.sparkle(); t = it.p.trig === 'siempre' ? 0.1 : (it.p.dur || 4); } if (t > 0) { t -= dt; g.updateWorldMatrix(true, false); o.set(0, 0.32, 0).applyMatrix4(g.matrixWorld); Emit.sparkFountain(o.x, o.y, o.z, (it.p.alto || 3) * 2.2, _col.setRGB(1, 0.8, 0.45), QN() >= 2 ? 14 : 7); S.fire = Math.max(S.fire, 0.4); } } };
   }
 });
-def('confetti', {
+def('confetti', { desc: 'Dispara una nube de confeti que cae despacio sobre el público.', test: 1,
   cat: 'efectos', name: 'Cañón de confeti', icon: '🎊', w: 1, d: 1, params: [P_TRIG, { k: 'cc', n: 'Colores', t: 'sel', o: [['paleta', 'Paleta de la sala'], ['multi', 'Multicolor'], ['oro', 'Dorado'], ['plata', 'Plateado']], d: 'multi' }, { k: 'ang', n: 'Ángulo', t: 'range', min: 0, max: 60, step: 5, d: 15 }],
   build(it) {
     const g = new THREE.Group(); mesh(new THREE.BoxGeometry(0.5, 0.4, 0.5), M.dark, g, 0, 0.2, 0);
@@ -228,7 +228,7 @@ def('confetti', {
     return { g, update(S) { tube.rotation.x = (it.p.ang || 15) * DEG; if (trigFire(it, S, 'confetti') && it.p.trig !== 'siempre') { tube.updateWorldMatrix(true, false); o.set(0, 0.95, 0).applyMatrix4(tube.matrixWorld); d.set(0, 1, 0).transformDirection(tube.matrixWorld); const cc = it.p.cc || 'multi'; const n = QN() >= 2 ? 260 : 140; if (cc === 'oro' || cc === 'plata') { for (let i = 0; i < n; i++) { const s = 10 + Math.random() * 10; const c = cc === 'oro' ? _col.setHSL(0.12, 0.8, 0.45 + Math.random() * 0.3) : _col.setHSL(0.6, 0.1, 0.6 + Math.random() * 0.3); FX.confetti.emit(o.x, o.y, o.z, d.x * s + (Math.random() - 0.5) * 5, d.y * s + (Math.random() - 0.5) * 5, d.z * s + (Math.random() - 0.5) * 5, c, 7 + Math.random() * 5, 0.22, 1.2, 2.2, 0, 1, 3 + Math.random() * 6); } } else Emit.confetti(o.x, o.y, o.z, d, n, cc === 'paleta' ? S.pal : null); Sound.pop(); } } };
   }
 });
-def('bubbles', {
+def('bubbles', { desc: 'Suelta burbujas sin parar mientras hay fiesta.',
   cat: 'efectos', name: 'Máquina de burbujas', icon: '🫧', w: 1, d: 1, params: [{ k: 'dens', n: 'Cantidad', t: 'range', min: 0.2, max: 2, step: 0.1, d: 1 }],
   build(it, ctx) {
     const g = new THREE.Group(), H = ctx.interior ? Math.min(ctx.ceil - 0.6, 4) : 3; trussMesh(g, [new V3(0, 0, 0), new V3(0, H, 0)], 0.25); mesh(new THREE.BoxGeometry(0.5, 0.35, 0.4), M.dark, g, 0, H + 0.15, 0);
@@ -237,27 +237,28 @@ def('bubbles', {
   }
 });
 /* ---------- Pirotecnia ---------- */
-def('gerb', {
+def('gerb', { desc: 'Volcán de chispas doradas hacia arriba.', test: 1,
   cat: 'piro', name: 'Volcán pirotécnico', icon: '🌋', w: 1, d: 1, params: [P_TRIG, { k: 'alto', n: 'Altura', t: 'range', min: 2, max: 15, step: 0.5, d: 6 }, { k: 'color', n: 'Color', t: 'color', d: '#ffc46b' }],
   build(it) { const g = new THREE.Group(); mesh(new THREE.CylinderGeometry(0.2, 0.25, 0.3, 10), M.dark, g, 0, 0.15, 0); let t = 0; const o = new V3(); return { g, update(S, dt) { if (trigFire(it, S, 'pyro')) { if (t <= 0) Sound.sparkle(); t = it.p.trig === 'siempre' ? 0.1 : 2.5; } if (t > 0) { t -= dt; g.updateWorldMatrix(true, false); o.set(0, 0.3, 0).applyMatrix4(g.matrixWorld); Emit.sparkFountain(o.x, o.y, o.z, (it.p.alto || 6) * 1.6, _col.set(it.p.color || '#ffc46b'), QN() >= 2 ? 22 : 11); S.fire = Math.max(S.fire, 0.8); } } }; }
 });
-def('waterfall', {
+def('waterfall', { desc: 'Cortina de chispas que cae desde arriba durante unos segundos.', test: 1,
   cat: 'piro', name: 'Cascada de chispas', icon: '🌠', w: 6, d: 1, hang: true, params: [P_TRIG, { k: 'len', n: 'Ancho', t: 'range', min: 2, max: 20, step: 1, d: 6 }, { k: 'h', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 25, step: 0.5, d: 0 }],
   build(it, ctx) { const g = new THREE.Group(), L = it.p.len || 6, H = mountH(it, ctx, 8); it._w = L; trussMesh(g, [new V3(-L / 2, H, 0), new V3(L / 2, H, 0)], 0.3); if (!ctx.interior) { trussMesh(g, [new V3(-L / 2, 0, 0), new V3(-L / 2, H, 0)], 0.3); trussMesh(g, [new V3(L / 2, 0, 0), new V3(L / 2, H, 0)], 0.3); } let t = 0; const o = new V3(); return { g, update(S, dt) { if (trigFire(it, S, 'pyro')) { if (t <= 0) Sound.sparkle(); t = it.p.trig === 'siempre' ? 0.1 : 6; } if (t > 0) { t -= dt; g.updateWorldMatrix(true, false); const n = Math.round(L * (QN() >= 2 ? 3 : 1.5)); for (let i = 0; i < n; i++) { o.set((Math.random() - 0.5) * L, H - 0.2, 0).applyMatrix4(g.matrixWorld); FX.sparks.emit(o.x, o.y, o.z, (Math.random() - 0.5) * 0.4, -Math.random() * 0.5, (Math.random() - 0.5) * 0.4, _col.setRGB(1, 0.75, 0.4), 1.5 + Math.random() * 1.2, 0.1 + Math.random() * 0.08, 6, 1.5, 0, 1); } S.fire = Math.max(S.fire, 0.6); } } }; }
 });
-def('mine', {
+def('mine', { desc: 'Explosión de estrellas de colores hacia arriba con estruendo.', test: 1,
   cat: 'piro', name: 'Mina de estrellas', icon: '💥', w: 1, d: 1, params: [P_TRIG, { k: 'cc', n: 'Colores', t: 'sel', o: [['paleta', 'Paleta de la sala'], ['multi', 'Multicolor'], ['oro', 'Dorado']], d: 'multi' }],
   build(it) { const g = new THREE.Group(); mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.4, 10), M.dark, g, 0, 0.2, 0); const o = new V3(); return { g, update(S) { if (trigFire(it, S, 'pyro') && it.p.trig !== 'siempre') { g.updateWorldMatrix(true, false); o.set(0, 0.4, 0).applyMatrix4(g.matrixWorld); const n = QN() >= 2 ? 90 : 50; for (let i = 0; i < n; i++) { const a = Math.random() * TAU, r = Math.random() * 0.35, sp = 14 + Math.random() * 10; const c = it.p.cc === 'oro' ? _col.setRGB(1, 0.75, 0.35) : it.p.cc === 'paleta' ? _col.set(palColor(S.pal, i)) : _col.setHSL(Math.random(), 1, 0.55); FX.sparks.emit(o.x, o.y, o.z, Math.cos(a) * r * sp, sp, Math.sin(a) * r * sp, c, 1.4 + Math.random() * 0.8, 0.35, 9.8, 0.8, 0, 1); } Sound.boom(40); S.fire = Math.max(S.fire, 1); } } }; }
 });
-def('fireworks', {
+def('fireworks', { desc: 'Lanza cohetes al cielo (mejor al aire libre). «Espectáculo continuo» los lanza durante toda la fiesta.', test: 1,
   cat: 'piro', name: 'Lanzador de fuegos artificiales', icon: '🎆', w: 2, d: 2, params: [{ k: 'trig', n: 'Disparo', t: 'sel', o: [['drop', 'En el drop'], ['c8', 'Cada 8 compases'], ['show', 'Espectáculo continuo'], ['manual', 'Solo con botón']], d: 'drop' }, { k: 'fw', n: 'Tipo', t: 'sel', o: FW_TYPES, d: 'mix' }, { k: 'color', n: 'Color', t: 'color', d: '#ff2d55' }, { k: 'n', n: 'Cohetes por disparo', t: 'range', min: 1, max: 12, step: 1, d: 5 }],
   build(it) {
     const g = new THREE.Group(); const gb = new GB(); for (let i = 0; i < 9; i++) gb.cyl(new V3((i % 3 - 1) * 0.4, 0, (Math.floor(i / 3) - 1) * 0.4), new V3((i % 3 - 1) * 0.4, 0.7, (Math.floor(i / 3) - 1) * 0.4), 0.12, 8); mesh(gb.build(), std(0x7a1a1a, 0.7), g);
     let q = 0, next = 0; const o = new V3();
-    return { g, update(S, dt) { const tr = it.p.trig || 'drop'; if (S.manual.fw || (S.party && ((tr === 'drop' && (S.ev.drop || (S.sec === 'drop' && S.ev.bar && S.secI % 4 === 0))) || (tr === 'c8' && S.ev.bar && S.bar % 8 === 0)))) q += it.p.n || 5; if (tr === 'show' && S.party && Math.random() < dt * 0.8) q++; next -= dt; if (q > 0 && next <= 0) { q--; next = 0.25 + Math.random() * 0.3; g.updateWorldMatrix(true, false); o.set((Math.random() - 0.5), 0.8, (Math.random() - 0.5)).applyMatrix4(g.matrixWorld); Fireworks.launch(o.x, o.y, o.z, it.p.fw || 'mix', Math.random() < 0.5 ? it.p.color : null); } } };
+    return { g, update(S, dt) { const tr = it.p.trig || 'drop'; if (it._test > 0 && it._test--) q += it.p.n || 5;
+      if (S.manual.fw || (S.party && ((tr === 'drop' && (S.ev.drop || (S.sec === 'drop' && S.ev.bar && S.secI % 4 === 0))) || (tr === 'c8' && S.ev.bar && S.bar % 8 === 0)))) q += it.p.n || 5; if (tr === 'show' && S.party && Math.random() < dt * 0.8) q++; next -= dt; if (q > 0 && next <= 0) { q--; next = 0.25 + Math.random() * 0.3; g.updateWorldMatrix(true, false); o.set((Math.random() - 0.5), 0.8, (Math.random() - 0.5)).applyMatrix4(g.matrixWorld); Fireworks.launch(o.x, o.y, o.z, it.p.fw || 'mix', Math.random() < 0.5 ? it.p.color : null); } } };
   }
 });
-def('comet', {
+def('comet', { desc: 'Cinco cometas brillantes en abanico.', test: 1,
   cat: 'piro', name: 'Cometas', icon: '☄️', w: 1, d: 1, params: [P_TRIG, { k: 'color', n: 'Color', t: 'color', d: '#ffffff' }, { k: 'ang', n: 'Abertura', t: 'range', min: 0, max: 45, step: 5, d: 20 }],
   build(it) { const g = new THREE.Group(); mesh(new THREE.BoxGeometry(0.6, 0.3, 0.3), M.dark, g, 0, 0.15, 0); const shots = []; const o = new V3(); return { g, update(S, dt) { if (trigFire(it, S, 'pyro') && it.p.trig !== 'siempre') { g.updateWorldMatrix(true, false); for (let i = 0; i < 5; i++) { const a = (i - 2) * (it.p.ang || 20) * DEG / 2; o.set(0, 0.3, 0).applyMatrix4(g.matrixWorld); _v2.set(Math.sin(a), Math.cos(a), 0).transformDirection(g.matrixWorld).multiplyScalar(26); shots.push({ p: o.clone(), v: _v2.clone(), t: 1.4 + i * 0.05 }); } Sound.sfxNoise(0.6, 'bandpass', 3000, 800, 0.2, 2); } for (let i = shots.length - 1; i >= 0; i--) { const s = shots[i]; s.t -= dt; s.v.y -= 9.8 * dt; s.p.addScaledVector(s.v, dt); for (let k = 0; k < 3; k++) FX.sparks.emit(s.p.x, s.p.y, s.p.z, (Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5), _col.set(it.p.color || '#ffffff'), 0.5, 0.3, 2, 1, 0, 1); if (s.t <= 0) shots.splice(i, 1); } } }; }
 });

@@ -56,7 +56,7 @@ def('par', {
   }
 });
 def('strobe', {
-  cat: 'luces', name: 'Estrobo', icon: '⚡', w: 1, d: 1, hang: true, params: [{ k: 'trig', n: 'Cuándo destella', t: 'sel', o: [['auto', 'Auto (subidas y drop)'], ['siempre', 'Siempre'], ['drop', 'Solo en el drop']], d: 'auto' }, { k: 'h', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 25, step: 0.5, d: 0 }],
+  cat: 'luces', name: 'Estrobo', icon: '⚡', w: 1, d: 1, hang: true, test: 90, desc: 'Destellos rápidos. También se encienden mientras mantienes pulsado ⚡ en el lateral.', params: [{ k: 'color', n: 'Color', t: 'color', d: '#ffffff' }, { k: 'trig', n: 'Cuándo destella', t: 'sel', o: [['auto', 'Auto (subidas y drop)'], ['siempre', 'Siempre'], ['drop', 'Solo en el drop']], d: 'auto' }, { k: 'vel', n: 'Velocidad', t: 'range', min: 0.3, max: 2, step: 0.1, d: 1 }, { k: 'h', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 25, step: 0.5, d: 0 }],
   build(it, ctx) {
     const g = new THREE.Group(), H = mountH(it, ctx, 6); rig(g, it, ctx, H, 0.8);
     mesh(new THREE.BoxGeometry(0.7, 0.3, 0.25), M.dark, g, 0, H - 0.1, 0);
@@ -65,12 +65,14 @@ def('strobe', {
     return {
       g, update(S) {
         const m = it.p.trig || 'auto';
-        const on = S.manual.strobe || (S.party && (m === 'siempre' || (m === 'drop' && S.sec === 'drop') || (m === 'auto' && ((S.sec === 'build' && S.secI >= 4) || (S.sec === 'drop' && S.drop > 0.3)))));
-        const f = on && fract(S.t * 12) < 0.35 ? 1 : 0;
-        lm.color.setRGB(1, 1, 1).multiplyScalar(0.05 + f * 8);
-        if (f) S.strobe = Math.max(S.strobe, 1);
+        const test = it._test > 0; if (test) it._test--;
+        const on = test || S.manual.strobe || (S.party && (m === 'siempre' || (m === 'drop' && S.sec === 'drop') || (m === 'auto' && ((S.sec === 'build' && S.secI >= 4) || (S.sec === 'drop' && S.drop > 0.3)))));
+        const f = on && fract(S.t * 12 * (it.p.vel || 1)) < 0.35 ? 1 : 0;
+        const sc = _col2.set(it.p.color || '#ffffff');
+        lm.color.copy(sc).multiplyScalar(0.05 + f * 8);
+        if (f) { S.strobe = Math.max(S.strobe, 1); S.strobeCol = S.strobeCol || new THREE.Color(); S.strobeCol.copy(sc); }
         face.updateWorldMatrix(true, false); o.set(0, 0, 0.05).applyMatrix4(face.matrixWorld); d.set(0, -0.6, 1).normalize().transformDirection(face.matrixWorld);
-        fl.set(o, d, _col.setRGB(1, 1, 1), f * 0.6, S.haze, S.box, 0);
+        fl.set(o, d, sc, f * 0.6, S.haze, S.box, 0);
       }, dispose() { fl.dispose(); }
     };
   }
@@ -104,7 +106,7 @@ def('ledbar', {
   }
 });
 def('blinder', {
-  cat: 'luces', name: 'Cegadora (blinder)', icon: '🌟', w: 1, d: 1, hang: true, params: [{ k: 'h', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 25, step: 0.5, d: 0 }],
+  cat: 'luces', name: 'Cegadora (blinder)', icon: '🌟', w: 1, d: 1, hang: true, test: 1, desc: 'Fogonazo de luz cálida hacia el público en los momentos fuertes.', params: [{ k: 'h', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 25, step: 0.5, d: 0 }],
   build(it, ctx) {
     const g = new THREE.Group(), H = mountH(it, ctx, 6); rig(g, it, ctx, H, 1);
     mesh(new THREE.BoxGeometry(0.8, 0.8, 0.2), M.dark, g, 0, H - 0.4, 0);
@@ -113,6 +115,7 @@ def('blinder', {
     const fl = new Beam({ spread: 0.5, soft: 2.5, maxLen: 25 }); const o = new V3(), d = new V3(); let v = 0;
     return {
       g, update(S, dt) {
+        if (it._test > 0 && it._test--) v = 1.6;
         if (S.ev.drop || S.manual.pyro || (S.sec === 'drop' && S.ev.bar && S.secI % 4 === 0)) v = 1.6;
         v = Math.max(0.03, v * Math.exp(-dt * 3));
         lm.color.setRGB(1, 0.6, 0.25).multiplyScalar(0.3 + v * 5);

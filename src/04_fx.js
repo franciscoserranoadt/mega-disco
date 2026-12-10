@@ -249,10 +249,11 @@ const Emit = {
     for (let i = 0; i < 26; i++) { const s = 9 + Math.random() * 7; FX.smoke.emit(x, y, z, dir.x * s + (Math.random() - 0.5) * 2, dir.y * s + (Math.random() - 0.5) * 2, dir.z * s + (Math.random() - 0.5) * 2, c, 1.1 + Math.random() * 0.8, 0.6 + Math.random() * 0.5, -2, 2.2, 2.6, 0.7); }
   },
   flame(x, y, z, h, scale) {
-    for (let i = 0; i < 18; i++) {
-      const t = Math.random();
-      FX.sparks.emit(x + (Math.random() - 0.5) * 0.3, y, z + (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 1.2, h * (1.2 + Math.random()), (Math.random() - 0.5) * 1.2, _c.setRGB(1, 0.35 + t * 0.4, 0.05 + t * 0.1), 0.45 + Math.random() * 0.4, (0.8 + Math.random() * 0.9) * (scale || 1), -1, 1.5, 1.2, 1);
+    for (let i = 0; i < 11; i++) {
+      const t = Math.random(), k = 0.32 + Math.random() * 0.12;
+      FX.sparks.emit(x + (Math.random() - 0.5) * 0.3, y, z + (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 1.2, h * (1.2 + Math.random()), (Math.random() - 0.5) * 1.2, _c.setRGB(k, k * (0.3 + t * 0.35), k * 0.06), 0.45 + Math.random() * 0.4, (0.6 + Math.random() * 0.6) * (scale || 1), -1, 1.5, 0.9, 1);
     }
+    if (Math.random() < 0.5) FX.smoke.emit(x, y + h * 0.8, z, (Math.random() - 0.5), 2 + Math.random() * 2, (Math.random() - 0.5), _c.setRGB(0.08, 0.06, 0.05), 2.5, 1.2, -0.3, 0.8, 1.5, 0.4);
   },
   sparkFountain(x, y, z, h, c, n) {
     for (let i = 0; i < n; i++) { const a = Math.random() * TAU, r = Math.random() * 0.6; FX.sparks.emit(x, y, z, Math.cos(a) * r * h * 0.3, h * (0.8 + Math.random() * 0.4), Math.sin(a) * r * h * 0.3, c, 0.7 + Math.random() * 0.8, 0.12 + Math.random() * 0.1, 9.8, 0.3, 0, 1); }

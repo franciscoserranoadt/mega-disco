@@ -115,6 +115,10 @@ const People = {
     this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.castShadow = QN() >= 3;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     scene.add(this.mesh);
+    // sombra suave bajo cada persona (comparte las matrices)
+    this.blob = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.85, 0.85).rotateX(-Math.PI / 2).translate(0, 0.02, 0), new THREE.MeshBasicMaterial({ map: Tex.get('glow'), color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false }), n);
+    this.blob.instanceMatrix = this.mesh.instanceMatrix; this.blob.count = 0; this.blob.frustumCulled = false; this.blob.renderOrder = 1;
+    scene.add(this.blob);
   },
   buildGeo() {
     const parts = [];
@@ -151,7 +155,7 @@ const People = {
     geo.computeBoundingSphere();
     return geo;
   },
-  clear() { this.n = 0; this.mesh.count = 0; },
+  clear() { this.n = 0; this.mesh.count = 0; if (this.blob) this.blob.count = 0; },
   _m: new THREE.Matrix4(), _q: new THREE.Quaternion(), _p: new V3(), _s: new V3(),
   SKINS: ['#f1c6a5', '#e0ac85', '#c68863', '#8d5a3c', '#5c3a28', '#f6d7c0'],
   HAIRS: ['#1a1410', '#3b2414', '#6b4a2a', '#c9a35e', '#d8d0c4', '#8a1f2a', '#101010', '#e85a9a'],
@@ -177,7 +181,7 @@ const People = {
   setMatrix(i, m) { if (i >= 0 && i < this.n) { this.mesh.setMatrixAt(i, m); this.dirty = true; } },
   setStyle(i, s) { if (i >= 0 && i < this.n) { this.aMisc[i * 4 + 1] = s; this.dirtyAttr = true; } },
   commit() {
-    this.mesh.count = this.n;
+    this.mesh.count = this.n; this.blob.count = this.n;
     this.mesh.instanceMatrix.needsUpdate = true;
     for (const a of ['iShirt', 'iPants', 'iSkin', 'iHair', 'iMisc']) this.mesh.geometry.attributes[a].needsUpdate = true;
   },

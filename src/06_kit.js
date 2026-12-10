@@ -59,17 +59,20 @@ class Head {
     this.lensMat = glowMat(0xffffff, 1);
     this.lens = mesh(opt.wash ? G.wash : G.lens, this.lensMat, this.head, 0, 0, 0, false);
     this.beam = new Beam({ spread: opt.spread || 0.03, soft: opt.soft || 1.6, maxLen: opt.maxLen || 40, floor: opt.floor });
+    this.glareMat = new THREE.SpriteMaterial({ map: Tex.get('glow'), color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    this.glare = new THREE.Sprite(this.glareMat); this.glare.position.y = -0.3; this.head.add(this.glare); this.wash = !!opt.wash;
     this.o = new V3(); this.d = new V3(); this.q = new THREE.Quaternion();
   }
   aim(pan, tilt) { this.yoke.rotation.y = pan; this.head.rotation.x = -tilt; }
   render(color, inten, S) {
     this.lensMat.color.copy(color).multiplyScalar(0.3 + inten * 3);
+    const gs = (this.wash ? 1.1 : 0.75) * Math.min(1.6, inten); this.glare.scale.set(gs, gs, 1); this.glareMat.color.copy(color).multiplyScalar(Math.min(1.2, inten * 0.8)); this.glare.visible = inten > 0.05;
     this.head.updateWorldMatrix(true, false);
     this.o.set(0, -0.25, 0).applyMatrix4(this.head.matrixWorld);
     this.head.getWorldQuaternion(this.q); this.d.set(0, -1, 0).applyQuaternion(this.q);
     this.beam.set(this.o, this.d, color, inten, S.haze, S.box, 0);
   }
-  dispose() { this.beam.dispose(); this.lensMat.dispose(); }
+  dispose() { this.beam.dispose(); this.lensMat.dispose(); this.glareMat.dispose(); }
 }
 
 // patrones de movimiento: devuelve [pan, tilt] (pan 0 = hacia delante del objeto)
@@ -118,10 +121,11 @@ const P_LIGHT = [...P_COLOR,
   { k: 'dim', n: 'Intensidad', t: 'range', min: 0, max: 1.5, step: 0.05, d: 1 },
   { k: 'h', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 25, step: 0.5, d: 0 }
 ];
-const P_TRIG = { k: 'trig', n: 'Disparo', t: 'sel', o: [['drop', 'En el drop'], ['c8', 'Cada 8 compases'], ['c16', 'Cada 16 compases'], ['beat', 'Al ritmo (en el drop)'], ['siempre', 'Continuo'], ['manual', 'Solo con botón']], d: 'drop' };
+const P_TRIG = { k: 'trig', n: '¿Cuándo se dispara?', t: 'sel', o: [['drop', 'Solo: en el momento fuerte (drop)'], ['c8', 'Solo: cada 8 compases (a menudo)'], ['c16', 'Solo: cada 16 compases'], ['beat', 'Solo: a cada golpe durante el drop'], ['siempre', 'Sin parar'], ['manual', 'Solo cuando yo pulse el botón']], d: 'drop' };
 // ¿debe dispararse un efecto este frame?
 function trigFire(it, S, kind) {
   const m = it.p.trig || 'drop';
+  if (it._test > 0) { it._test--; return true; }
   if (S.manual[kind]) return true;
   if (!S.party) return false;
   if (m === 'drop') return S.ev.drop || (S.sec === 'drop' && S.ev.bar && S.secI % 4 === 0);
