@@ -312,11 +312,11 @@ def('cage', {
 });
 def('dancers', {
   cat: 'baile', name: 'Cuerpo de baile', icon: '🕺', w: 5, d: 2, params: [{ k: 'estilo', n: 'Baile', t: 'sel', o: STYLE_DANCE, d: 'shuffle' }, { k: 'n', n: 'Bailarines', t: 'range', min: 2, max: 10, step: 1, d: 4 }, { k: 'ropa', n: 'Vestuario', t: 'color', d: '#ffffff' }, { k: 'sobre', n: 'Encima de', t: 'sel', o: [['suelo', 'El suelo'], ['auto', 'Escenario (auto)']], d: 'auto' }],
-  build(it, ctx) { const g = new THREE.Group(), n = it.p.n || 4; it._w = n * 1.2; const y = it.p.sobre === 'suelo' ? 0 : ctx.topAt; const ppl = []; for (let i = 0; i < n; i++) ppl.push({ x: (i - (n - 1) / 2) * 1.2, y, z: 0, yaw: 0, style: DANCE[it.p.estilo || 'shuffle'], shirt: it.p.ropa || '#ffffff', pants: '#111111', phase: 0 }); return { g, people: ppl }; }
+  build(it, ctx) { const g = new THREE.Group(), n = it.p.n || 4; it._w = n * 1.2; const y = 0; const ppl = []; for (let i = 0; i < n; i++) ppl.push({ x: (i - (n - 1) / 2) * 1.2, y, z: 0, yaw: 0, style: DANCE[it.p.estilo || 'shuffle'], shirt: it.p.ropa || '#ffffff', pants: '#111111', phase: 0 }); return { g, people: ppl }; }
 });
 def('led_dancers', {
   cat: 'baile', name: 'Bailarines LED', icon: '🧑‍🎤', w: 4, d: 2, params: [{ k: 'n', n: 'Bailarines', t: 'range', min: 1, max: 8, step: 1, d: 3 }, { k: 'color', n: 'Color del traje', t: 'color', d: '#00e5ff' }, { k: 'estilo', n: 'Baile', t: 'sel', o: STYLE_DANCE, d: 'robot' }],
-  build(it, ctx) { const g = new THREE.Group(), n = it.p.n || 3; it._w = n * 1.3; const ppl = []; for (let i = 0; i < n; i++) ppl.push({ x: (i - (n - 1) / 2) * 1.3, y: ctx.topAt, z: 0, yaw: 0, style: DANCE[it.p.estilo || 'robot'], shirt: it.p.color || '#00e5ff', pants: it.p.color || '#00e5ff', skin: '#222222', hair: '#111111', glow: 1, phase: 0 }); return { g, people: ppl }; }
+  build(it, ctx) { const g = new THREE.Group(), n = it.p.n || 3; it._w = n * 1.3; const ppl = []; for (let i = 0; i < n; i++) ppl.push({ x: (i - (n - 1) / 2) * 1.3, y: 0, z: 0, yaw: 0, style: DANCE[it.p.estilo || 'robot'], shirt: it.p.color || '#00e5ff', pants: it.p.color || '#00e5ff', skin: '#222222', hair: '#111111', glow: 1, phase: 0 }); return { g, people: ppl }; }
 });
 def('aerial', {
   cat: 'baile', name: 'Acróbata en aro aéreo', icon: '🤸', w: 2, d: 2, hang: true, params: [{ k: 'h', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 20, step: 0.5, d: 0 }],
@@ -340,7 +340,7 @@ def('stilts', {
 });
 def('firedancer', {
   cat: 'baile', name: 'Malabarista de fuego', icon: '🪔', w: 2, d: 2, params: [],
-  build(it, ctx) { const g = new THREE.Group(), o = new V3(), y = ctx.topAt; return { g, people: [{ x: 0, y, z: 0, yaw: 0, style: DANCE.latino, shirt: '#2a1a10' }], update(S) { g.updateWorldMatrix(true, false); for (const s of [-1, 1]) { const a = S.t * 7 * s; o.set(Math.cos(a) * 0.8 * s, y + 1.3 + Math.sin(a) * 0.8, 0.35).applyMatrix4(g.matrixWorld); for (let k = 0; k < 3; k++) FX.sparks.emit(o.x, o.y, o.z, (Math.random() - 0.5) * 0.4, 0.6, (Math.random() - 0.5) * 0.4, _col.setRGB(1, 0.45 + Math.random() * 0.3, 0.1), 0.35, 0.35, -1, 1, 0, 1); } S.fire = Math.max(S.fire, 0.3); } }; }
+  build(it, ctx) { const g = new THREE.Group(), o = new V3(), y = 0; return { g, people: [{ x: 0, y, z: 0, yaw: 0, style: DANCE.latino, shirt: '#2a1a10' }], update(S) { g.updateWorldMatrix(true, false); for (const s of [-1, 1]) { const a = S.t * 7 * s; o.set(Math.cos(a) * 0.8 * s, y + 1.3 + Math.sin(a) * 0.8, 0.35).applyMatrix4(g.matrixWorld); for (let k = 0; k < 3; k++) FX.sparks.emit(o.x, o.y, o.z, (Math.random() - 0.5) * 0.4, 0.6, (Math.random() - 0.5) * 0.4, _col.setRGB(1, 0.45 + Math.random() * 0.3, 0.1), 0.35, 0.35, -1, 1, 0, 1); } S.fire = Math.max(S.fire, 0.3); } }; }
 });
 
 /* ---------- Barras y VIP ---------- */
@@ -552,7 +552,7 @@ def('mezzanine', {
       else if (side === sx && tipo === 'lateral') hole(z0, z0 + 1.3, z0, zF, (a, b) => rail(x, a, x, b));
       else rail(x, z0, x, zF);
     }
-    const stairs = new GB(); let surfSt = null, block = null;
+    const stairs = new GB(); let surfSt = null, block = null, upPath = null;
     if (tipo === 'frontal' || tipo === 'lateral') {
       // tramo recto: frontal baja hacia la pista; lateral va pegado al costado de la entreplanta
       const X = tipo === 'frontal' ? xs : sx * (W / 2 + 0.75), zTop = tipo === 'frontal' ? zF : z0, dir = 1;
@@ -568,6 +568,7 @@ def('mezzanine', {
         panel(new V3(X + e, H, zTop), new V3(X + e, 0, zTop + Ls), 1.0);
       }
       surfSt = (lx, lz) => (Math.abs(lx - X) < 0.7 && lz >= zTop && lz <= zTop + Ls) ? H * (1 - (lz - zTop) / Ls) : null;
+      upPath = [{ x: X, y: 0, z: zTop + Ls + 0.9 }, { x: X, y: 0, z: zTop + Ls - 0.1 }, { x: X, y: H, z: zTop + 0.25 }, tipo === 'frontal' ? { x: X, y: H, z: zF - 0.9 } : { x: sx * (W / 2 - 0.9), y: H, z: z0 + 0.65 }];
       block = [X - 0.75, zTop, X + 0.75, zTop + Ls];
     } else {
       // caracol junto al costado: sale a la entreplanta mirando hacia dentro
@@ -591,6 +592,7 @@ def('mezzanine', {
         return best == null ? 0 : best;
       };
       block = [cx - R - 0.1, cz - R - 0.1, cx + R + 0.1, cz + R + 0.1];
+      { const a0 = aStart - dA * 0.6; upPath = [{ x: cx + Math.cos(a0) * 1.9, y: 0, z: cz + Math.sin(a0) * 1.9 }, { x: cx + Math.cos(a0) * 0.75, y: 0, z: cz + Math.sin(a0) * 0.75 }]; for (let i = 0; i < nSt; i += 2) { const a = aStart + (i + 0.5) * dA; upPath.push({ x: cx + Math.cos(a) * 0.72, y: H * (i + 1) / nSt, z: cz + Math.sin(a) * 0.72 }); } const al = aStart + (nSt - 0.5) * dA; upPath.push({ x: cx + Math.cos(al) * 0.72, y: H, z: cz + Math.sin(al) * 0.72 }, { x: sx * (W / 2 - 0.9), y: H, z: cz }); }
     }
     mesh(stairs.build(), M.dark, g);
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(glass, 3)); gg.computeVertexNormals();
@@ -604,6 +606,7 @@ def('mezzanine', {
       g, top: null,
       surf(lx, lz, cy) { if (lx > -W / 2 && lx < W / 2 && lz > z0 && lz < zF && (cy == null || cy > H - 0.7)) return H; return surfSt(lx, lz, cy); },
       blocks: [block],
+      levels: [{ y: H, rect: [-W / 2 + 0.7, z0 + 0.7, W / 2 - 0.7, zF - 0.7], up: upPath }],
       crowd: [{ x0: -W / 2 + 0.5, x1: W / 2 - 0.5, z0: z0 + 0.6, z1: zF - 0.5, y: H, k: (it.p.aforo != null ? it.p.aforo : 70) / 100, yaw: 0 }],
       update(S) { fixtureColor(it, S, 0, _col); lm.color.copy(_col).multiplyScalar(2.5 * S.master); for (const t of tubes) t.color.copy(_col).multiplyScalar(2.5 * S.master); if (led) ledFloorUpd(led, S); }
     };

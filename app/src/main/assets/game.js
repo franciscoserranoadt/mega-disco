@@ -83241,11 +83241,11 @@ def('cage', {
 });
 def('dancers', {
   cat: 'baile', name: 'Cuerpo de baile', icon: '🕺', w: 5, d: 2, params: [{ k: 'estilo', n: 'Baile', t: 'sel', o: STYLE_DANCE, d: 'shuffle' }, { k: 'n', n: 'Bailarines', t: 'range', min: 2, max: 10, step: 1, d: 4 }, { k: 'ropa', n: 'Vestuario', t: 'color', d: '#ffffff' }, { k: 'sobre', n: 'Encima de', t: 'sel', o: [['suelo', 'El suelo'], ['auto', 'Escenario (auto)']], d: 'auto' }],
-  build(it, ctx) { const g = new THREE.Group(), n = it.p.n || 4; it._w = n * 1.2; const y = it.p.sobre === 'suelo' ? 0 : ctx.topAt; const ppl = []; for (let i = 0; i < n; i++) ppl.push({ x: (i - (n - 1) / 2) * 1.2, y, z: 0, yaw: 0, style: DANCE[it.p.estilo || 'shuffle'], shirt: it.p.ropa || '#ffffff', pants: '#111111', phase: 0 }); return { g, people: ppl }; }
+  build(it, ctx) { const g = new THREE.Group(), n = it.p.n || 4; it._w = n * 1.2; const y = 0; const ppl = []; for (let i = 0; i < n; i++) ppl.push({ x: (i - (n - 1) / 2) * 1.2, y, z: 0, yaw: 0, style: DANCE[it.p.estilo || 'shuffle'], shirt: it.p.ropa || '#ffffff', pants: '#111111', phase: 0 }); return { g, people: ppl }; }
 });
 def('led_dancers', {
   cat: 'baile', name: 'Bailarines LED', icon: '🧑‍🎤', w: 4, d: 2, params: [{ k: 'n', n: 'Bailarines', t: 'range', min: 1, max: 8, step: 1, d: 3 }, { k: 'color', n: 'Color del traje', t: 'color', d: '#00e5ff' }, { k: 'estilo', n: 'Baile', t: 'sel', o: STYLE_DANCE, d: 'robot' }],
-  build(it, ctx) { const g = new THREE.Group(), n = it.p.n || 3; it._w = n * 1.3; const ppl = []; for (let i = 0; i < n; i++) ppl.push({ x: (i - (n - 1) / 2) * 1.3, y: ctx.topAt, z: 0, yaw: 0, style: DANCE[it.p.estilo || 'robot'], shirt: it.p.color || '#00e5ff', pants: it.p.color || '#00e5ff', skin: '#222222', hair: '#111111', glow: 1, phase: 0 }); return { g, people: ppl }; }
+  build(it, ctx) { const g = new THREE.Group(), n = it.p.n || 3; it._w = n * 1.3; const ppl = []; for (let i = 0; i < n; i++) ppl.push({ x: (i - (n - 1) / 2) * 1.3, y: 0, z: 0, yaw: 0, style: DANCE[it.p.estilo || 'robot'], shirt: it.p.color || '#00e5ff', pants: it.p.color || '#00e5ff', skin: '#222222', hair: '#111111', glow: 1, phase: 0 }); return { g, people: ppl }; }
 });
 def('aerial', {
   cat: 'baile', name: 'Acróbata en aro aéreo', icon: '🤸', w: 2, d: 2, hang: true, params: [{ k: 'h', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 20, step: 0.5, d: 0 }],
@@ -83269,7 +83269,7 @@ def('stilts', {
 });
 def('firedancer', {
   cat: 'baile', name: 'Malabarista de fuego', icon: '🪔', w: 2, d: 2, params: [],
-  build(it, ctx) { const g = new THREE.Group(), o = new V3(), y = ctx.topAt; return { g, people: [{ x: 0, y, z: 0, yaw: 0, style: DANCE.latino, shirt: '#2a1a10' }], update(S) { g.updateWorldMatrix(true, false); for (const s of [-1, 1]) { const a = S.t * 7 * s; o.set(Math.cos(a) * 0.8 * s, y + 1.3 + Math.sin(a) * 0.8, 0.35).applyMatrix4(g.matrixWorld); for (let k = 0; k < 3; k++) FX.sparks.emit(o.x, o.y, o.z, (Math.random() - 0.5) * 0.4, 0.6, (Math.random() - 0.5) * 0.4, _col.setRGB(1, 0.45 + Math.random() * 0.3, 0.1), 0.35, 0.35, -1, 1, 0, 1); } S.fire = Math.max(S.fire, 0.3); } }; }
+  build(it, ctx) { const g = new THREE.Group(), o = new V3(), y = 0; return { g, people: [{ x: 0, y, z: 0, yaw: 0, style: DANCE.latino, shirt: '#2a1a10' }], update(S) { g.updateWorldMatrix(true, false); for (const s of [-1, 1]) { const a = S.t * 7 * s; o.set(Math.cos(a) * 0.8 * s, y + 1.3 + Math.sin(a) * 0.8, 0.35).applyMatrix4(g.matrixWorld); for (let k = 0; k < 3; k++) FX.sparks.emit(o.x, o.y, o.z, (Math.random() - 0.5) * 0.4, 0.6, (Math.random() - 0.5) * 0.4, _col.setRGB(1, 0.45 + Math.random() * 0.3, 0.1), 0.35, 0.35, -1, 1, 0, 1); } S.fire = Math.max(S.fire, 0.3); } }; }
 });
 
 /* ---------- Barras y VIP ---------- */
@@ -83481,7 +83481,7 @@ def('mezzanine', {
       else if (side === sx && tipo === 'lateral') hole(z0, z0 + 1.3, z0, zF, (a, b) => rail(x, a, x, b));
       else rail(x, z0, x, zF);
     }
-    const stairs = new GB(); let surfSt = null, block = null;
+    const stairs = new GB(); let surfSt = null, block = null, upPath = null;
     if (tipo === 'frontal' || tipo === 'lateral') {
       // tramo recto: frontal baja hacia la pista; lateral va pegado al costado de la entreplanta
       const X = tipo === 'frontal' ? xs : sx * (W / 2 + 0.75), zTop = tipo === 'frontal' ? zF : z0, dir = 1;
@@ -83497,6 +83497,7 @@ def('mezzanine', {
         panel(new V3(X + e, H, zTop), new V3(X + e, 0, zTop + Ls), 1.0);
       }
       surfSt = (lx, lz) => (Math.abs(lx - X) < 0.7 && lz >= zTop && lz <= zTop + Ls) ? H * (1 - (lz - zTop) / Ls) : null;
+      upPath = [{ x: X, y: 0, z: zTop + Ls + 0.9 }, { x: X, y: 0, z: zTop + Ls - 0.1 }, { x: X, y: H, z: zTop + 0.25 }, tipo === 'frontal' ? { x: X, y: H, z: zF - 0.9 } : { x: sx * (W / 2 - 0.9), y: H, z: z0 + 0.65 }];
       block = [X - 0.75, zTop, X + 0.75, zTop + Ls];
     } else {
       // caracol junto al costado: sale a la entreplanta mirando hacia dentro
@@ -83520,6 +83521,7 @@ def('mezzanine', {
         return best == null ? 0 : best;
       };
       block = [cx - R - 0.1, cz - R - 0.1, cx + R + 0.1, cz + R + 0.1];
+      { const a0 = aStart - dA * 0.6; upPath = [{ x: cx + Math.cos(a0) * 1.9, y: 0, z: cz + Math.sin(a0) * 1.9 }, { x: cx + Math.cos(a0) * 0.75, y: 0, z: cz + Math.sin(a0) * 0.75 }]; for (let i = 0; i < nSt; i += 2) { const a = aStart + (i + 0.5) * dA; upPath.push({ x: cx + Math.cos(a) * 0.72, y: H * (i + 1) / nSt, z: cz + Math.sin(a) * 0.72 }); } const al = aStart + (nSt - 0.5) * dA; upPath.push({ x: cx + Math.cos(al) * 0.72, y: H, z: cz + Math.sin(al) * 0.72 }, { x: sx * (W / 2 - 0.9), y: H, z: cz }); }
     }
     mesh(stairs.build(), M.dark, g);
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(glass, 3)); gg.computeVertexNormals();
@@ -83533,6 +83535,7 @@ def('mezzanine', {
       g, top: null,
       surf(lx, lz, cy) { if (lx > -W / 2 && lx < W / 2 && lz > z0 && lz < zF && (cy == null || cy > H - 0.7)) return H; return surfSt(lx, lz, cy); },
       blocks: [block],
+      levels: [{ y: H, rect: [-W / 2 + 0.7, z0 + 0.7, W / 2 - 0.7, zF - 0.7], up: upPath }],
       crowd: [{ x0: -W / 2 + 0.5, x1: W / 2 - 0.5, z0: z0 + 0.6, z1: zF - 0.5, y: H, k: (it.p.aforo != null ? it.p.aforo : 70) / 100, yaw: 0 }],
       update(S) { fixtureColor(it, S, 0, _col); lm.color.copy(_col).multiplyScalar(2.5 * S.master); for (const t of tubes) t.color.copy(_col).multiplyScalar(2.5 * S.master); if (led) ledFloorUpd(led, S); }
     };
@@ -83655,6 +83658,7 @@ const Club = {
     clubNameTex();
     for (const a of data.areas) this.buildArea(a);
     for (const it of data.items) this.buildItem(it);
+    for (const it of data.items) { const o = this.items.get(it.id), d = ITEMS[it.type]; if (o && d && (!d.hang || !o.R.g) && Math.abs(this.baseAt(it.x, it.z, it) - o.base) > 0.01 && !(d.hang && this.ctxFor(it).interior) && it.p.sobre !== 'suelo') this.rebuildItem(it); }
     this.rebuildWalls();
     this.dirtyPeople = true;
   },
@@ -83875,10 +83879,21 @@ const Club = {
   /* ---------- objetos ---------- */
   ctxFor(it) {
     const a = this.areaAt(it.x, it.z);
-    const ctx = { area: a, interior: !!(a && a.type === 'interior'), ceil: a && a.type === 'interior' ? a.h : 30, topAt: 0 };
+    const ctx = { area: a, interior: !!(a && a.type === 'interior'), ceil: a && a.type === 'interior' ? a.h : 30, topAt: 0, base: 0 };
+    const d = ITEMS[it.type]; if (!d.hang || !ctx.interior) ctx.base = it.p && it.p.sobre === 'suelo' ? 0 : this.baseAt(it.x, it.z, it);
     // altura de lo que haya debajo (escenario, tarima…)
     for (const [, o] of this.items) { if (o.it === it || o.R.top == null) continue; if (this.inFootprint(o.it, it.x, it.z, 0)) ctx.topAt = Math.max(ctx.topAt, o.R.top); }
     return ctx;
+  },
+  isHost(o) { return o && (o.R.top != null || !!o.R.surf); },
+  baseAt(x, z, self) {
+    let b = 0;
+    for (const [, o] of this.items) {
+      if (o.it === self || ITEMS[o.it.type].hang) continue;
+      if (o.R.top != null && this.inFootprint(o.it, x, z, 0)) b = Math.max(b, o.base + o.R.top);
+      if (o.R.surf) { const [lx, lz] = this.toLocal(o.it, x, z); const h = o.R.surf(lx, lz, 99); if (h != null) b = Math.max(b, o.base + h); }
+    }
+    return b;
   },
   footprint(it) { const d = ITEMS[it.type]; return [it._w || d.w, it._d || d.d]; },
   toLocal(it, x, z) { const dx = x - it.x, dz = z - it.z, c = Math.cos(-it.rot || 0), s = Math.sin(-it.rot || 0); return [dx * c + dz * s, -dx * s + dz * c]; },
@@ -83886,8 +83901,8 @@ const Club = {
   surfAt(x, z, curY) {
     let gy = 0;
     for (const [, o] of this.items) {
-      if (o.R.top != null && this.inFootprint(o.it, x, z, 0)) gy = Math.max(gy, o.R.top);
-      if (o.R.surf) { const [lx, lz] = this.toLocal(o.it, x, z); const h = o.R.surf(lx, lz, curY); if (h != null && h <= curY + 0.65) gy = Math.max(gy, h); }
+      if (o.R.top != null && this.inFootprint(o.it, x, z, 0)) gy = Math.max(gy, o.base + o.R.top);
+      if (o.R.surf) { const [lx, lz] = this.toLocal(o.it, x, z); const h0 = o.R.surf(lx, lz, curY - o.base); if (h0 != null) { const h = h0 + o.base; if (h <= curY + 0.65) gy = Math.max(gy, h); } }
     }
     return gy;
   },
@@ -83899,10 +83914,10 @@ const Club = {
     it.idx = this.data.items.filter(o => o.type === it.type && o.id < it.id && this.areaAt(o.x, o.z) === ctx.area).length;
     let R;
     try { R = d.build(it, ctx); } catch (e) { console.error('build', it.type, e); R = { g: new THREE.Group() }; }
-    R.g.position.set(it.x, 0, it.z); R.g.rotation.y = it.rot || 0;
+    R.g.position.set(it.x, ctx.base, it.z); R.g.rotation.y = it.rot || 0;
     R.g.traverse(m => { if (m.isMesh && m.material && m.material.isMeshStandardMaterial) { m.castShadow = m.castShadow && QN() >= 2; } });
     this.root.add(R.g); R.g.updateMatrixWorld(true);
-    const o = { it, R, areaId: ctx.area ? ctx.area.id : 0, box: new THREE.Box3().setFromObject(R.g) };
+    const o = { it, R, base: ctx.base, areaId: ctx.area ? ctx.area.id : 0, box: new THREE.Box3().setFromObject(R.g) };
     if (o.box.isEmpty()) o.box.setFromCenterAndSize(new V3(it.x, 0.5, it.z), new V3(1, 1, 1));
     o.box.expandByScalar(0.15);
     this.items.set(it.id, o);
@@ -83915,21 +83930,32 @@ const Club = {
     this.root.remove(o.R.g);
     o.R.g.traverse(m => { if (m.geometry && !Object.values(HEAD_GEO).includes(m.geometry) && m.geometry !== BEAM_GEO && m.geometry !== SPOT_GEO) m.geometry.dispose(); if (m.material && m.material.isMeshBasicMaterial && m.material.map == null) m.material.dispose(); });
   },
-  rebuildItem(it) { this.disposeItem(this.items.get(it.id)); this.items.delete(it.id); const o = this.buildItem(it); this.dirtyPeople = true; if (ITEMS[it.type].door) this.rebuildWalls(); return o; },
+  rebuildItem(it) {
+    const old = this.items.get(it.id), was = this.isHost(old) ? this.dependents(it) : [];
+    this.disposeItem(old); this.items.delete(it.id); const o = this.buildItem(it); this.dirtyPeople = true; if (ITEMS[it.type].door) this.rebuildWalls();
+    if (!this._cascade && (was.length || this.isHost(o))) { this._cascade = true; const set = new Set([...was, ...(this.isHost(o) ? this.dependents(it) : [])]); for (const q of set) if (this.items.has(q.id)) this.rebuildItem(q); this._cascade = false; }
+    return o;
+  },
+  dependents(host) { return this.data.items.filter(q => q !== host && !(ITEMS[q.type] || {}).hang && this.inFootprint(host, q.x, q.z, 0.3)); },
   addItem(type, x, z, rot, p) { App.pushUndo();
     const it = { id: this.newId(), type, x, z, rot: rot || 0, p: Object.assign({}, p || {}) };
     this.data.items.push(it); const o = this.buildItem(it); this.dirtyPeople = true;
     if (ITEMS[type].door) this.rebuildWalls();
     // lo que esté encima (bailarines en escenario) se reajusta
-    if (o && o.R.top != null) for (const q of this.data.items) if (q !== it && this.inFootprint(it, q.x, q.z, 0)) this.rebuildItem(q);
+    if (this.isHost(o)) { this._cascade = true; for (const q of this.dependents(it)) this.rebuildItem(q); this._cascade = false; }
     return it;
   },
-  removeItem(it) { App.pushUndo();
+  removeItem(it) { App.pushUndo(); const deps = this.isHost(this.items.get(it.id)) ? this.dependents(it) : [];
     const o = this.items.get(it.id); this.disposeItem(o); this.items.delete(it.id);
     this.data.items.splice(this.data.items.indexOf(it), 1); this.dirtyPeople = true;
     if (ITEMS[it.type].door) this.rebuildWalls();
+    for (const q of deps) if (this.items.has(q.id)) this.rebuildItem(q);
   },
-  moveItem(it, x, z) { it.x = x; it.z = z; return this.rebuildItem(it); },
+  moveItem(it, x, z) {
+    const o = this.items.get(it.id);
+    if (this.isHost(o)) { const dx = x - it.x, dz = z - it.z; for (const q of this.dependents(it)) { q.x += dx; q.z += dz; } }
+    it.x = x; it.z = z; return this.rebuildItem(it);
+  },
   pick(ray) {
     let best = null, bv = 1e9; const p = new V3();
     for (const [, o] of this.items) {
@@ -83989,6 +84015,7 @@ const Club = {
       }
     });
     // público en entreplantas, gradas y tarimas
+    const occ2 = this.occupancy();
     for (const [, o] of this.items) {
       const cr = o.R.crowd; if (!cr) continue;
       const a = this.areaById(o.areaId), r = rng(o.it.id * 31 + 7), pool = movePool(a ? a.style : this.data.ext.style), af = a ? a.aforo / 100 : 0.6;
@@ -83996,6 +84023,7 @@ const Club = {
         const n = Math.floor((c.x1 - c.x0) * (c.z1 - c.z0) * 0.9 * c.k * Math.max(0.3, af) * Math.min(1, scale + 0.2));
         for (let k = 0; k < n; k++) {
           _v.set(c.x0 + r() * (c.x1 - c.x0), c.y, c.z0 + r() * (c.z1 - c.z0)).applyMatrix4(o.R.g.matrixWorld);
+          if (occ2(_v.x, _v.z, _v.y, o.it)) continue;
           const yaw = (c.yaw == null ? r() * TAU : c.yaw + (r() - 0.5) * 0.8) + (o.it.rot || 0);
           const st = CROWD_MOVES[pool][Math.floor(r() * CROWD_MOVES[pool].length)];
           const i = People.add({ x: _v.x, y: _v.y, z: _v.z, yaw, style: st, area: aIdx.get(o.areaId) || 0, r });
@@ -84010,20 +84038,22 @@ const Club = {
     const blocks = [];
     const rects = [];
     for (const [, o] of this.items) {
-      const d = ITEMS[o.it.type]; if (d.block || d.stage) blocks.push(o.it);
-      if (o.R.blocks) for (const b of o.R.blocks) rects.push({ it: o.it, b });
+      const d = ITEMS[o.it.type]; if (d.block || d.stage) blocks.push({ it: o.it, y: o.base });
+      if (o.R.blocks) for (const b of o.R.blocks) rects.push({ it: o.it, b, y: o.base });
     }
-    return (x, z) => {
-      for (const it of blocks) if (this.inFootprint(it, x, z, 0.35)) return true;
-      for (const q of rects) { const [lx, lz] = this.toLocal(q.it, x, z); if (lx > q.b[0] - 0.3 && lx < q.b[2] + 0.3 && lz > q.b[1] - 0.3 && lz < q.b[3] + 0.3) return true; }
+    return (x, z, y, ignore) => {
+      y = y || 0;
+      for (const q of blocks) if (q.it !== ignore && Math.abs(q.y - y) < 1.2 && this.inFootprint(q.it, x, z, 0.35)) return true;
+      for (const q of rects) { if (q.it === ignore || Math.abs(q.y - y) > 1.2) continue; const [lx, lz] = this.toLocal(q.it, x, z); if (lx > q.b[0] - 0.3 && lx < q.b[2] + 0.3 && lz > q.b[1] - 0.3 && lz < q.b[3] + 0.3) return true; }
       return false;
     };
   },
   // ¿se puede estar en (x,z)? (vista cliente)
-  walkable(x, z) {
+  walkable(x, z, y) {
+    y = y || 0;
     for (const [, o] of this.items) {
       const d = ITEMS[o.it.type]; if (!d || !d.block || d.stage || o.R.surf || (o.R.top != null && o.R.top <= 1.3)) continue;
-      if (this.inFootprint(o.it, x, z, 0.25)) return false;
+      if (Math.abs(o.base - y) < 1.2 && this.inFootprint(o.it, x, z, 0.25)) return false;
     }
     for (const [, o] of this.areaObjs) {
       if (!o.segs) continue;
@@ -84547,9 +84577,10 @@ const Cam = {
       const f = new V3(-Math.sin(w.yaw), 0, -Math.cos(w.yaw)), r = new V3(-f.z, 0, f.x);
       const mx = (f.x * w.mv.y + r.x * w.mv.x) * sp * dt, mz = (f.z * w.mv.y + r.z * w.mv.x) * sp * dt;
       if (mx || mz) { // choca con barras, paredes, sofás… y resbala a lo largo
-        if (!Club.walkable(w.p.x, w.p.z) || Club.walkable(w.p.x + mx, w.p.z + mz)) { w.p.x += mx; w.p.z += mz; }
-        else if (Club.walkable(w.p.x + mx, w.p.z)) w.p.x += mx;
-        else if (Club.walkable(w.p.x, w.p.z + mz)) w.p.z += mz;
+        const wy = w.y || 0;
+        if (!Club.walkable(w.p.x, w.p.z, wy) || Club.walkable(w.p.x + mx, w.p.z + mz, wy)) { w.p.x += mx; w.p.z += mz; }
+        else if (Club.walkable(w.p.x + mx, w.p.z, wy)) w.p.x += mx;
+        else if (Club.walkable(w.p.x, w.p.z + mz, wy)) w.p.z += mz;
       }
       const L = Club.data.lot; w.p.x = clamp(w.p.x, -L.w / 2 - 6, L.w / 2 + 6); w.p.z = clamp(w.p.z, -L.d / 2 - 6, L.d / 2 + 20);
       // altura: sube a escenarios/tarimas
@@ -84785,7 +84816,8 @@ const App = {
     const a = Club.areaAt(x, z), key = (a ? a.id : 0) + '|' + JSON.stringify(this.placeP);
     if (key !== this.ghostKey) { this.ghostKey = key; this.buildGhostModel(x, z); if (this.mode === 'place' && UI.bar.style.display !== 'none') this.placeBar(); }
     const w = d.w, dd = d.d;
-    this.ghost.position.set(x, 0, z); this.ghost.rotation.y = this.placeRot;
+    const gctx = Club.ctxFor({ id: -1, type: this.placeType, x, z, p: this.placeP });
+    this.ghost.position.set(x, gctx.base, z); this.ghost.rotation.y = this.placeRot;
     this.ghostFill.scale.set(w, 1, dd); this.ghostArrow.position.set(0, 0.1, dd / 2 + 0.5);
     const ok = this.ghostOk = this.inLot(x, z); const c = ok ? 0x00ffaa : 0xff3355;
     this.ghostFill.material.color.set(c); this.ghostLine.material.color.set(c); this.ghostArrow.material.color.set(c);
@@ -85087,15 +85119,25 @@ const Agents = {
       _v.set(0, 0, dd / 2 + 0.8).applyMatrix4(o.R.g.matrixWorld);
       this.pois.push({ x: _v.x, z: _v.z, areaId: o.areaId, yaw: Math.PI + (o.it.rot || 0) });
     }
+    // plantas altas (entreplantas) con su camino de escalera
+    this.levels = [];
+    for (const [, o] of Club.items) {
+      if (!o.R.levels) continue;
+      for (const lv of o.R.levels) {
+        if (!lv.up) continue;
+        const up = lv.up.map(p => { _v.set(p.x, p.y, p.z).applyMatrix4(o.R.g.matrixWorld); return { x: _v.x, y: _v.y, z: _v.z }; });
+        this.levels.push({ o, y: o.base + lv.y, rect: lv.rect, up, areaId: o.areaId });
+      }
+    }
     const cap = [30, 60, 110, 170][QN()];
     const ground = People.crowd.filter(c => !c.up);
     const M = Math.min(cap, Math.round(ground.length * 0.22));
     const r = rng(Club.data.items.length * 7 + Club.data.areas.length);
     for (let k = 0; k < M && ground.length; k++) {
       const c = ground.splice(Math.floor(r() * ground.length), 1)[0];
-      this.list.push({ i: c.i, x: c.x, z: c.z, yaw: c.yaw, areaId: c.areaId, pool: c.pool, state: 'stay', t: 1 + r() * 25, path: [], speed: 1.0 + r() * 0.5, stuck: 0 });
+      this.list.push({ i: c.i, x: c.x, y: 0, level: -1, z: c.z, yaw: c.yaw, areaId: c.areaId, pool: c.pool, state: 'stay', t: 1 + r() * 25, path: [], speed: 1.0 + r() * 0.5, stuck: 0 });
     }
-    for (const p of People.patrol) this.list.push({ i: p.i, x: p.x, z: p.z, yaw: 0, areaId: p.areaId, pool: 'guardia', patrol: true, state: 'stay', t: 2 + r() * 6, path: [], speed: 0.8, stuck: 0 });
+    for (const p of People.patrol) this.list.push({ i: p.i, x: p.x, z: p.z, yaw: 0, areaId: p.areaId, pool: 'guardia', patrol: true, y: 0, level: -1, state: 'stay', t: 2 + r() * 6, path: [], speed: 0.8, stuck: 0 });
   },
   area(id) { return id ? Club.areaById(id) : null; },
   freePoint(a, near) {
@@ -85129,12 +85171,27 @@ const Agents = {
     }
     return pts;
   },
+  levelPoint(lv) {
+    const r = lv.rect;
+    for (let k = 0; k < 20; k++) { _v.set(r[0] + Math.random() * (r[2] - r[0]), 0, r[1] + Math.random() * (r[3] - r[1])).applyMatrix4(lv.o.R.g.matrixWorld); if (!this.occ(_v.x, _v.z, lv.y, lv.o.it)) return { x: _v.x, y: lv.y, z: _v.z }; }
+    _v.set((r[0] + r[2]) / 2, 0, (r[1] + r[3]) / 2).applyMatrix4(lv.o.R.g.matrixWorld); return { x: _v.x, y: lv.y, z: _v.z };
+  },
   stageNear(a) { let best = null; for (const [, o] of Club.items) if (o.areaId === a.id && ITEMS[o.it.type].stage) { best = o.it; break; } return best; },
   decide(ag) {
     const A = Club.data.areas; if (!A.length) return;
     const cur = this.area(ag.areaId) || A[0];
     if (ag.patrol) { const p = this.freePoint(cur); ag.path = [p]; ag.goal = { kind: 'patrol' }; ag.state = 'walk'; return; }
     const r = Math.random();
+    // en una planta alta: pasear por ella o bajar por la escalera
+    if (ag.level >= 0) {
+      const lv = this.levels[ag.level]; if (!lv) { ag.level = -1; ag.y = 0; return this.stay(ag, 1); }
+      if (r < 0.55) { ag.path = [this.levelPoint(lv)]; ag.goal = { kind: 'baile', level: ag.level }; }
+      else { const down = lv.up.slice().reverse(); down.push(Object.assign(this.freePoint(cur), { y: 0 })); ag.path = down; ag.goal = { kind: 'baile', leaveLevel: true }; }
+      ag.state = 'walk'; return;
+    }
+    // subir a una entreplanta de esta sala
+    const L = this.levels ? this.levels.map((l, k) => [l, k]).filter(([l]) => l.areaId === cur.id) : [];
+    if (L.length && r < 0.22) { const [lv, k] = L[Math.floor(Math.random() * L.length)]; ag.path = [...lv.up, this.levelPoint(lv)]; ag.goal = { kind: 'baile', level: k }; ag.state = 'walk'; return; }
     let tgtArea = cur, pt = null, kind = 'baile';
     const hasOut = (Club.openings || []).some(o => o.b === 0);
     if (r < 0.38) { const st = this.stageNear(cur); pt = this.freePoint(cur, st && Math.random() < 0.7 ? { x: st.x, z: st.z + 6 } : null); }
@@ -85157,7 +85214,7 @@ const Agents = {
   arrive(ag) {
     const outs = (Club.openings || []).filter(o => o.b === 0); if (!outs.length || !Club.data.areas.length) return this.stay(ag, 10);
     const o = outs[Math.floor(Math.random() * outs.length)], L = Club.data.lot, a = this.area(o.a);
-    ag.x = (Math.random() < 0.5 ? -1 : 1) * (L.w / 2 + 15 + Math.random() * 20); ag.z = L.d / 2 + 6 + Math.random() * 3; ag.areaId = 0;
+    ag.x = (Math.random() < 0.5 ? -1 : 1) * (L.w / 2 + 15 + Math.random() * 20); ag.z = L.d / 2 + 6 + Math.random() * 3; ag.areaId = 0; ag.y = 0; ag.level = -1;
     const pt = this.freePoint(a);
     ag.path = [{ x: clamp(o.x, -5, 5), z: L.d / 2 + 0.5 }, { x: o.x + o.nx * 2.5, z: o.z + o.nz * 2.5 }, { x: o.x, z: o.z }, { x: o.x - o.nx * 1.4, z: o.z - o.nz * 1.4 }, pt];
     ag.goal = { kind: 'baile', areaTo: a.id }; ag.state = 'walk'; ag.hidden = false; ag.entering = true;
@@ -85181,12 +85238,13 @@ const Agents = {
       // esquivar barras, escenarios…
       let ok = false, nx = ag.x + dx * step, nz = ag.z + dz * step;
       const inside = Club.areaAt(ag.x, ag.z);
-      if (!inside || !occ(nx, nz) || occ(ag.x, ag.z)) ok = true;
+      if (p.y != null) { ag.y += (p.y - ag.y) * Math.min(1, step / d); ok = true; }       // escaleras y plantas altas
+      else if (!inside || !occ(nx, nz) || occ(ag.x, ag.z)) ok = true;
       else for (const a of [0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) { const c = Math.cos(a), s = Math.sin(a), ex = dx * c - dz * s, ez = dx * s + dz * c; nx = ag.x + ex * step; nz = ag.z + ez * step; if (!occ(nx, nz)) { ok = true; dx = ex; dz = ez; break; } }
       if (ok) { ag.x = nx; ag.z = nz; ag.stuck = 0; } else ag.stuck += dt;
-      if (ag.stuck > 2) { ag.path = []; ag.stuck = 0; this.arrived(ag); continue; }
+      if (ag.stuck > 2) { ag.path = []; ag.stuck = 0; if (ag.goal) delete ag.goal.level; this.arrived(ag); continue; }
       const ty = Math.atan2(dx, dz); let dy = ty - ag.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); ag.yaw += dy * Math.min(1, dt * 8);
-      People.place(ag.i, ag.x, 0, ag.z, ag.yaw); People.dirty = true;
+      People.place(ag.i, ag.x, ag.y || 0, ag.z, ag.yaw); People.dirty = true;
       // sala en la que está ahora (para bailar al ritmo de su música)
       const a = inside; const ai = a ? (k && k.get(a.id)) || 0 : 0;
       if (People.aMisc[ag.i * 4 + 2] !== ai) { People.aMisc[ag.i * 4 + 2] = ai; People.dirtyAttr = true; }
@@ -85198,8 +85256,10 @@ const Agents = {
     const g = ag.goal || {};
     if (g.kind === 'salir') { ag.hidden = true; People.place(ag.i, 0, -60, 0, 0); People.dirty = true; return this.stay(ag, 6 + Math.random() * 20); }
     if (g.areaTo) ag.areaId = g.areaTo;
-    if (g.yaw != null) { ag.yaw = g.yaw; People.place(ag.i, ag.x, 0, ag.z, ag.yaw); People.dirty = true; }
-    else { const a = this.area(ag.areaId), st = a && this.stageNear(a); if (st) { ag.yaw = Math.atan2(st.x - ag.x, st.z - ag.z) + (Math.random() - 0.5) * 0.6; People.place(ag.i, ag.x, 0, ag.z, ag.yaw); People.dirty = true; } }
+    if (g.level != null) { ag.level = g.level; const lv = this.levels[g.level]; if (lv) ag.y = lv.y; }
+    if (g.leaveLevel) { ag.level = -1; ag.y = 0; }
+    if (g.yaw != null) { ag.yaw = g.yaw; People.place(ag.i, ag.x, ag.y || 0, ag.z, ag.yaw); People.dirty = true; }
+    else { const a = this.area(ag.areaId), st = a && this.stageNear(a); if (st) { ag.yaw = Math.atan2(st.x - ag.x, st.z - ag.z) + (Math.random() - 0.5) * 0.6; People.place(ag.i, ag.x, ag.y || 0, ag.z, ag.yaw); People.dirty = true; } }
     let s;
     if (ag.patrol) s = DANCE.guardia;
     else if (g.kind === 'poi') s = DANCE.charla;

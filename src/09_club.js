@@ -31,6 +31,7 @@ const Club = {
     clubNameTex();
     for (const a of data.areas) this.buildArea(a);
     for (const it of data.items) this.buildItem(it);
+    for (const it of data.items) { const o = this.items.get(it.id), d = ITEMS[it.type]; if (o && d && (!d.hang || !o.R.g) && Math.abs(this.baseAt(it.x, it.z, it) - o.base) > 0.01 && !(d.hang && this.ctxFor(it).interior) && it.p.sobre !== 'suelo') this.rebuildItem(it); }
     this.rebuildWalls();
     this.dirtyPeople = true;
   },
@@ -251,10 +252,21 @@ const Club = {
   /* ---------- objetos ---------- */
   ctxFor(it) {
     const a = this.areaAt(it.x, it.z);
-    const ctx = { area: a, interior: !!(a && a.type === 'interior'), ceil: a && a.type === 'interior' ? a.h : 30, topAt: 0 };
+    const ctx = { area: a, interior: !!(a && a.type === 'interior'), ceil: a && a.type === 'interior' ? a.h : 30, topAt: 0, base: 0 };
+    const d = ITEMS[it.type]; if (!d.hang || !ctx.interior) ctx.base = it.p && it.p.sobre === 'suelo' ? 0 : this.baseAt(it.x, it.z, it);
     // altura de lo que haya debajo (escenario, tarima…)
     for (const [, o] of this.items) { if (o.it === it || o.R.top == null) continue; if (this.inFootprint(o.it, it.x, it.z, 0)) ctx.topAt = Math.max(ctx.topAt, o.R.top); }
     return ctx;
+  },
+  isHost(o) { return o && (o.R.top != null || !!o.R.surf); },
+  baseAt(x, z, self) {
+    let b = 0;
+    for (const [, o] of this.items) {
+      if (o.it === self || ITEMS[o.it.type].hang) continue;
+      if (o.R.top != null && this.inFootprint(o.it, x, z, 0)) b = Math.max(b, o.base + o.R.top);
+      if (o.R.surf) { const [lx, lz] = this.toLocal(o.it, x, z); const h = o.R.surf(lx, lz, 99); if (h != null) b = Math.max(b, o.base + h); }
+    }
+    return b;
   },
   footprint(it) { const d = ITEMS[it.type]; return [it._w || d.w, it._d || d.d]; },
   toLocal(it, x, z) { const dx = x - it.x, dz = z - it.z, c = Math.cos(-it.rot || 0), s = Math.sin(-it.rot || 0); return [dx * c + dz * s, -dx * s + dz * c]; },
@@ -262,8 +274,8 @@ const Club = {
   surfAt(x, z, curY) {
     let gy = 0;
     for (const [, o] of this.items) {
-      if (o.R.top != null && this.inFootprint(o.it, x, z, 0)) gy = Math.max(gy, o.R.top);
-      if (o.R.surf) { const [lx, lz] = this.toLocal(o.it, x, z); const h = o.R.surf(lx, lz, curY); if (h != null && h <= curY + 0.65) gy = Math.max(gy, h); }
+      if (o.R.top != null && this.inFootprint(o.it, x, z, 0)) gy = Math.max(gy, o.base + o.R.top);
+      if (o.R.surf) { const [lx, lz] = this.toLocal(o.it, x, z); const h0 = o.R.surf(lx, lz, curY - o.base); if (h0 != null) { const h = h0 + o.base; if (h <= curY + 0.65) gy = Math.max(gy, h); } }
     }
     return gy;
   },
@@ -275,10 +287,10 @@ const Club = {
     it.idx = this.data.items.filter(o => o.type === it.type && o.id < it.id && this.areaAt(o.x, o.z) === ctx.area).length;
     let R;
     try { R = d.build(it, ctx); } catch (e) { console.error('build', it.type, e); R = { g: new THREE.Group() }; }
-    R.g.position.set(it.x, 0, it.z); R.g.rotation.y = it.rot || 0;
+    R.g.position.set(it.x, ctx.base, it.z); R.g.rotation.y = it.rot || 0;
     R.g.traverse(m => { if (m.isMesh && m.material && m.material.isMeshStandardMaterial) { m.castShadow = m.castShadow && QN() >= 2; } });
     this.root.add(R.g); R.g.updateMatrixWorld(true);
-    const o = { it, R, areaId: ctx.area ? ctx.area.id : 0, box: new THREE.Box3().setFromObject(R.g) };
+    const o = { it, R, base: ctx.base, areaId: ctx.area ? ctx.area.id : 0, box: new THREE.Box3().setFromObject(R.g) };
     if (o.box.isEmpty()) o.box.setFromCenterAndSize(new V3(it.x, 0.5, it.z), new V3(1, 1, 1));
     o.box.expandByScalar(0.15);
     this.items.set(it.id, o);
@@ -291,21 +303,32 @@ const Club = {
     this.root.remove(o.R.g);
     o.R.g.traverse(m => { if (m.geometry && !Object.values(HEAD_GEO).includes(m.geometry) && m.geometry !== BEAM_GEO && m.geometry !== SPOT_GEO) m.geometry.dispose(); if (m.material && m.material.isMeshBasicMaterial && m.material.map == null) m.material.dispose(); });
   },
-  rebuildItem(it) { this.disposeItem(this.items.get(it.id)); this.items.delete(it.id); const o = this.buildItem(it); this.dirtyPeople = true; if (ITEMS[it.type].door) this.rebuildWalls(); return o; },
+  rebuildItem(it) {
+    const old = this.items.get(it.id), was = this.isHost(old) ? this.dependents(it) : [];
+    this.disposeItem(old); this.items.delete(it.id); const o = this.buildItem(it); this.dirtyPeople = true; if (ITEMS[it.type].door) this.rebuildWalls();
+    if (!this._cascade && (was.length || this.isHost(o))) { this._cascade = true; const set = new Set([...was, ...(this.isHost(o) ? this.dependents(it) : [])]); for (const q of set) if (this.items.has(q.id)) this.rebuildItem(q); this._cascade = false; }
+    return o;
+  },
+  dependents(host) { return this.data.items.filter(q => q !== host && !(ITEMS[q.type] || {}).hang && this.inFootprint(host, q.x, q.z, 0.3)); },
   addItem(type, x, z, rot, p) { App.pushUndo();
     const it = { id: this.newId(), type, x, z, rot: rot || 0, p: Object.assign({}, p || {}) };
     this.data.items.push(it); const o = this.buildItem(it); this.dirtyPeople = true;
     if (ITEMS[type].door) this.rebuildWalls();
     // lo que esté encima (bailarines en escenario) se reajusta
-    if (o && o.R.top != null) for (const q of this.data.items) if (q !== it && this.inFootprint(it, q.x, q.z, 0)) this.rebuildItem(q);
+    if (this.isHost(o)) { this._cascade = true; for (const q of this.dependents(it)) this.rebuildItem(q); this._cascade = false; }
     return it;
   },
-  removeItem(it) { App.pushUndo();
+  removeItem(it) { App.pushUndo(); const deps = this.isHost(this.items.get(it.id)) ? this.dependents(it) : [];
     const o = this.items.get(it.id); this.disposeItem(o); this.items.delete(it.id);
     this.data.items.splice(this.data.items.indexOf(it), 1); this.dirtyPeople = true;
     if (ITEMS[it.type].door) this.rebuildWalls();
+    for (const q of deps) if (this.items.has(q.id)) this.rebuildItem(q);
   },
-  moveItem(it, x, z) { it.x = x; it.z = z; return this.rebuildItem(it); },
+  moveItem(it, x, z) {
+    const o = this.items.get(it.id);
+    if (this.isHost(o)) { const dx = x - it.x, dz = z - it.z; for (const q of this.dependents(it)) { q.x += dx; q.z += dz; } }
+    it.x = x; it.z = z; return this.rebuildItem(it);
+  },
   pick(ray) {
     let best = null, bv = 1e9; const p = new V3();
     for (const [, o] of this.items) {
@@ -365,6 +388,7 @@ const Club = {
       }
     });
     // público en entreplantas, gradas y tarimas
+    const occ2 = this.occupancy();
     for (const [, o] of this.items) {
       const cr = o.R.crowd; if (!cr) continue;
       const a = this.areaById(o.areaId), r = rng(o.it.id * 31 + 7), pool = movePool(a ? a.style : this.data.ext.style), af = a ? a.aforo / 100 : 0.6;
@@ -372,6 +396,7 @@ const Club = {
         const n = Math.floor((c.x1 - c.x0) * (c.z1 - c.z0) * 0.9 * c.k * Math.max(0.3, af) * Math.min(1, scale + 0.2));
         for (let k = 0; k < n; k++) {
           _v.set(c.x0 + r() * (c.x1 - c.x0), c.y, c.z0 + r() * (c.z1 - c.z0)).applyMatrix4(o.R.g.matrixWorld);
+          if (occ2(_v.x, _v.z, _v.y, o.it)) continue;
           const yaw = (c.yaw == null ? r() * TAU : c.yaw + (r() - 0.5) * 0.8) + (o.it.rot || 0);
           const st = CROWD_MOVES[pool][Math.floor(r() * CROWD_MOVES[pool].length)];
           const i = People.add({ x: _v.x, y: _v.y, z: _v.z, yaw, style: st, area: aIdx.get(o.areaId) || 0, r });
@@ -386,20 +411,22 @@ const Club = {
     const blocks = [];
     const rects = [];
     for (const [, o] of this.items) {
-      const d = ITEMS[o.it.type]; if (d.block || d.stage) blocks.push(o.it);
-      if (o.R.blocks) for (const b of o.R.blocks) rects.push({ it: o.it, b });
+      const d = ITEMS[o.it.type]; if (d.block || d.stage) blocks.push({ it: o.it, y: o.base });
+      if (o.R.blocks) for (const b of o.R.blocks) rects.push({ it: o.it, b, y: o.base });
     }
-    return (x, z) => {
-      for (const it of blocks) if (this.inFootprint(it, x, z, 0.35)) return true;
-      for (const q of rects) { const [lx, lz] = this.toLocal(q.it, x, z); if (lx > q.b[0] - 0.3 && lx < q.b[2] + 0.3 && lz > q.b[1] - 0.3 && lz < q.b[3] + 0.3) return true; }
+    return (x, z, y, ignore) => {
+      y = y || 0;
+      for (const q of blocks) if (q.it !== ignore && Math.abs(q.y - y) < 1.2 && this.inFootprint(q.it, x, z, 0.35)) return true;
+      for (const q of rects) { if (q.it === ignore || Math.abs(q.y - y) > 1.2) continue; const [lx, lz] = this.toLocal(q.it, x, z); if (lx > q.b[0] - 0.3 && lx < q.b[2] + 0.3 && lz > q.b[1] - 0.3 && lz < q.b[3] + 0.3) return true; }
       return false;
     };
   },
   // ¿se puede estar en (x,z)? (vista cliente)
-  walkable(x, z) {
+  walkable(x, z, y) {
+    y = y || 0;
     for (const [, o] of this.items) {
       const d = ITEMS[o.it.type]; if (!d || !d.block || d.stage || o.R.surf || (o.R.top != null && o.R.top <= 1.3)) continue;
-      if (this.inFootprint(o.it, x, z, 0.25)) return false;
+      if (Math.abs(o.base - y) < 1.2 && this.inFootprint(o.it, x, z, 0.25)) return false;
     }
     for (const [, o] of this.areaObjs) {
       if (!o.segs) continue;

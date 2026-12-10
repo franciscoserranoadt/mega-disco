@@ -13,15 +13,25 @@ const Agents = {
       _v.set(0, 0, dd / 2 + 0.8).applyMatrix4(o.R.g.matrixWorld);
       this.pois.push({ x: _v.x, z: _v.z, areaId: o.areaId, yaw: Math.PI + (o.it.rot || 0) });
     }
+    // plantas altas (entreplantas) con su camino de escalera
+    this.levels = [];
+    for (const [, o] of Club.items) {
+      if (!o.R.levels) continue;
+      for (const lv of o.R.levels) {
+        if (!lv.up) continue;
+        const up = lv.up.map(p => { _v.set(p.x, p.y, p.z).applyMatrix4(o.R.g.matrixWorld); return { x: _v.x, y: _v.y, z: _v.z }; });
+        this.levels.push({ o, y: o.base + lv.y, rect: lv.rect, up, areaId: o.areaId });
+      }
+    }
     const cap = [30, 60, 110, 170][QN()];
     const ground = People.crowd.filter(c => !c.up);
     const M = Math.min(cap, Math.round(ground.length * 0.22));
     const r = rng(Club.data.items.length * 7 + Club.data.areas.length);
     for (let k = 0; k < M && ground.length; k++) {
       const c = ground.splice(Math.floor(r() * ground.length), 1)[0];
-      this.list.push({ i: c.i, x: c.x, z: c.z, yaw: c.yaw, areaId: c.areaId, pool: c.pool, state: 'stay', t: 1 + r() * 25, path: [], speed: 1.0 + r() * 0.5, stuck: 0 });
+      this.list.push({ i: c.i, x: c.x, y: 0, level: -1, z: c.z, yaw: c.yaw, areaId: c.areaId, pool: c.pool, state: 'stay', t: 1 + r() * 25, path: [], speed: 1.0 + r() * 0.5, stuck: 0 });
     }
-    for (const p of People.patrol) this.list.push({ i: p.i, x: p.x, z: p.z, yaw: 0, areaId: p.areaId, pool: 'guardia', patrol: true, state: 'stay', t: 2 + r() * 6, path: [], speed: 0.8, stuck: 0 });
+    for (const p of People.patrol) this.list.push({ i: p.i, x: p.x, z: p.z, yaw: 0, areaId: p.areaId, pool: 'guardia', patrol: true, y: 0, level: -1, state: 'stay', t: 2 + r() * 6, path: [], speed: 0.8, stuck: 0 });
   },
   area(id) { return id ? Club.areaById(id) : null; },
   freePoint(a, near) {
@@ -55,12 +65,27 @@ const Agents = {
     }
     return pts;
   },
+  levelPoint(lv) {
+    const r = lv.rect;
+    for (let k = 0; k < 20; k++) { _v.set(r[0] + Math.random() * (r[2] - r[0]), 0, r[1] + Math.random() * (r[3] - r[1])).applyMatrix4(lv.o.R.g.matrixWorld); if (!this.occ(_v.x, _v.z, lv.y, lv.o.it)) return { x: _v.x, y: lv.y, z: _v.z }; }
+    _v.set((r[0] + r[2]) / 2, 0, (r[1] + r[3]) / 2).applyMatrix4(lv.o.R.g.matrixWorld); return { x: _v.x, y: lv.y, z: _v.z };
+  },
   stageNear(a) { let best = null; for (const [, o] of Club.items) if (o.areaId === a.id && ITEMS[o.it.type].stage) { best = o.it; break; } return best; },
   decide(ag) {
     const A = Club.data.areas; if (!A.length) return;
     const cur = this.area(ag.areaId) || A[0];
     if (ag.patrol) { const p = this.freePoint(cur); ag.path = [p]; ag.goal = { kind: 'patrol' }; ag.state = 'walk'; return; }
     const r = Math.random();
+    // en una planta alta: pasear por ella o bajar por la escalera
+    if (ag.level >= 0) {
+      const lv = this.levels[ag.level]; if (!lv) { ag.level = -1; ag.y = 0; return this.stay(ag, 1); }
+      if (r < 0.55) { ag.path = [this.levelPoint(lv)]; ag.goal = { kind: 'baile', level: ag.level }; }
+      else { const down = lv.up.slice().reverse(); down.push(Object.assign(this.freePoint(cur), { y: 0 })); ag.path = down; ag.goal = { kind: 'baile', leaveLevel: true }; }
+      ag.state = 'walk'; return;
+    }
+    // subir a una entreplanta de esta sala
+    const L = this.levels ? this.levels.map((l, k) => [l, k]).filter(([l]) => l.areaId === cur.id) : [];
+    if (L.length && r < 0.22) { const [lv, k] = L[Math.floor(Math.random() * L.length)]; ag.path = [...lv.up, this.levelPoint(lv)]; ag.goal = { kind: 'baile', level: k }; ag.state = 'walk'; return; }
     let tgtArea = cur, pt = null, kind = 'baile';
     const hasOut = (Club.openings || []).some(o => o.b === 0);
     if (r < 0.38) { const st = this.stageNear(cur); pt = this.freePoint(cur, st && Math.random() < 0.7 ? { x: st.x, z: st.z + 6 } : null); }
@@ -83,7 +108,7 @@ const Agents = {
   arrive(ag) {
     const outs = (Club.openings || []).filter(o => o.b === 0); if (!outs.length || !Club.data.areas.length) return this.stay(ag, 10);
     const o = outs[Math.floor(Math.random() * outs.length)], L = Club.data.lot, a = this.area(o.a);
-    ag.x = (Math.random() < 0.5 ? -1 : 1) * (L.w / 2 + 15 + Math.random() * 20); ag.z = L.d / 2 + 6 + Math.random() * 3; ag.areaId = 0;
+    ag.x = (Math.random() < 0.5 ? -1 : 1) * (L.w / 2 + 15 + Math.random() * 20); ag.z = L.d / 2 + 6 + Math.random() * 3; ag.areaId = 0; ag.y = 0; ag.level = -1;
     const pt = this.freePoint(a);
     ag.path = [{ x: clamp(o.x, -5, 5), z: L.d / 2 + 0.5 }, { x: o.x + o.nx * 2.5, z: o.z + o.nz * 2.5 }, { x: o.x, z: o.z }, { x: o.x - o.nx * 1.4, z: o.z - o.nz * 1.4 }, pt];
     ag.goal = { kind: 'baile', areaTo: a.id }; ag.state = 'walk'; ag.hidden = false; ag.entering = true;
@@ -107,12 +132,13 @@ const Agents = {
       // esquivar barras, escenarios…
       let ok = false, nx = ag.x + dx * step, nz = ag.z + dz * step;
       const inside = Club.areaAt(ag.x, ag.z);
-      if (!inside || !occ(nx, nz) || occ(ag.x, ag.z)) ok = true;
+      if (p.y != null) { ag.y += (p.y - ag.y) * Math.min(1, step / d); ok = true; }       // escaleras y plantas altas
+      else if (!inside || !occ(nx, nz) || occ(ag.x, ag.z)) ok = true;
       else for (const a of [0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) { const c = Math.cos(a), s = Math.sin(a), ex = dx * c - dz * s, ez = dx * s + dz * c; nx = ag.x + ex * step; nz = ag.z + ez * step; if (!occ(nx, nz)) { ok = true; dx = ex; dz = ez; break; } }
       if (ok) { ag.x = nx; ag.z = nz; ag.stuck = 0; } else ag.stuck += dt;
-      if (ag.stuck > 2) { ag.path = []; ag.stuck = 0; this.arrived(ag); continue; }
+      if (ag.stuck > 2) { ag.path = []; ag.stuck = 0; if (ag.goal) delete ag.goal.level; this.arrived(ag); continue; }
       const ty = Math.atan2(dx, dz); let dy = ty - ag.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); ag.yaw += dy * Math.min(1, dt * 8);
-      People.place(ag.i, ag.x, 0, ag.z, ag.yaw); People.dirty = true;
+      People.place(ag.i, ag.x, ag.y || 0, ag.z, ag.yaw); People.dirty = true;
       // sala en la que está ahora (para bailar al ritmo de su música)
       const a = inside; const ai = a ? (k && k.get(a.id)) || 0 : 0;
       if (People.aMisc[ag.i * 4 + 2] !== ai) { People.aMisc[ag.i * 4 + 2] = ai; People.dirtyAttr = true; }
@@ -124,8 +150,10 @@ const Agents = {
     const g = ag.goal || {};
     if (g.kind === 'salir') { ag.hidden = true; People.place(ag.i, 0, -60, 0, 0); People.dirty = true; return this.stay(ag, 6 + Math.random() * 20); }
     if (g.areaTo) ag.areaId = g.areaTo;
-    if (g.yaw != null) { ag.yaw = g.yaw; People.place(ag.i, ag.x, 0, ag.z, ag.yaw); People.dirty = true; }
-    else { const a = this.area(ag.areaId), st = a && this.stageNear(a); if (st) { ag.yaw = Math.atan2(st.x - ag.x, st.z - ag.z) + (Math.random() - 0.5) * 0.6; People.place(ag.i, ag.x, 0, ag.z, ag.yaw); People.dirty = true; } }
+    if (g.level != null) { ag.level = g.level; const lv = this.levels[g.level]; if (lv) ag.y = lv.y; }
+    if (g.leaveLevel) { ag.level = -1; ag.y = 0; }
+    if (g.yaw != null) { ag.yaw = g.yaw; People.place(ag.i, ag.x, ag.y || 0, ag.z, ag.yaw); People.dirty = true; }
+    else { const a = this.area(ag.areaId), st = a && this.stageNear(a); if (st) { ag.yaw = Math.atan2(st.x - ag.x, st.z - ag.z) + (Math.random() - 0.5) * 0.6; People.place(ag.i, ag.x, ag.y || 0, ag.z, ag.yaw); People.dirty = true; } }
     let s;
     if (ag.patrol) s = DANCE.guardia;
     else if (g.kind === 'poi') s = DANCE.charla;

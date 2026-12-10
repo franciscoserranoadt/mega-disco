@@ -9,9 +9,10 @@ const Cam = {
       const f = new V3(-Math.sin(w.yaw), 0, -Math.cos(w.yaw)), r = new V3(-f.z, 0, f.x);
       const mx = (f.x * w.mv.y + r.x * w.mv.x) * sp * dt, mz = (f.z * w.mv.y + r.z * w.mv.x) * sp * dt;
       if (mx || mz) { // choca con barras, paredes, sofás… y resbala a lo largo
-        if (!Club.walkable(w.p.x, w.p.z) || Club.walkable(w.p.x + mx, w.p.z + mz)) { w.p.x += mx; w.p.z += mz; }
-        else if (Club.walkable(w.p.x + mx, w.p.z)) w.p.x += mx;
-        else if (Club.walkable(w.p.x, w.p.z + mz)) w.p.z += mz;
+        const wy = w.y || 0;
+        if (!Club.walkable(w.p.x, w.p.z, wy) || Club.walkable(w.p.x + mx, w.p.z + mz, wy)) { w.p.x += mx; w.p.z += mz; }
+        else if (Club.walkable(w.p.x + mx, w.p.z, wy)) w.p.x += mx;
+        else if (Club.walkable(w.p.x, w.p.z + mz, wy)) w.p.z += mz;
       }
       const L = Club.data.lot; w.p.x = clamp(w.p.x, -L.w / 2 - 6, L.w / 2 + 6); w.p.z = clamp(w.p.z, -L.d / 2 - 6, L.d / 2 + 20);
       // altura: sube a escenarios/tarimas
@@ -247,7 +248,8 @@ const App = {
     const a = Club.areaAt(x, z), key = (a ? a.id : 0) + '|' + JSON.stringify(this.placeP);
     if (key !== this.ghostKey) { this.ghostKey = key; this.buildGhostModel(x, z); if (this.mode === 'place' && UI.bar.style.display !== 'none') this.placeBar(); }
     const w = d.w, dd = d.d;
-    this.ghost.position.set(x, 0, z); this.ghost.rotation.y = this.placeRot;
+    const gctx = Club.ctxFor({ id: -1, type: this.placeType, x, z, p: this.placeP });
+    this.ghost.position.set(x, gctx.base, z); this.ghost.rotation.y = this.placeRot;
     this.ghostFill.scale.set(w, 1, dd); this.ghostArrow.position.set(0, 0.1, dd / 2 + 0.5);
     const ok = this.ghostOk = this.inLot(x, z); const c = ok ? 0x00ffaa : 0xff3355;
     this.ghostFill.material.color.set(c); this.ghostLine.material.color.set(c); this.ghostArrow.material.color.set(c);
