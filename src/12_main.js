@@ -9,15 +9,15 @@ const Cam = {
       const f = new V3(-Math.sin(w.yaw), 0, -Math.cos(w.yaw)), r = new V3(-f.z, 0, f.x);
       const mx = (f.x * w.mv.y + r.x * w.mv.x) * sp * dt, mz = (f.z * w.mv.y + r.z * w.mv.x) * sp * dt;
       if (mx || mz) { // choca con barras, paredes, sofás… y resbala a lo largo
-        const wy = w.y || 0;
-        if (!Club.walkable(w.p.x, w.p.z, wy) || Club.walkable(w.p.x + mx, w.p.z + mz, wy)) { w.p.x += mx; w.p.z += mz; }
-        else if (Club.walkable(w.p.x + mx, w.p.z, wy)) w.p.x += mx;
-        else if (Club.walkable(w.p.x, w.p.z + mz, wy)) w.p.z += mz;
+        const wy = w.y || 0, okH = (x, z) => Club.surfAt(x, z, wy) <= wy + 0.7;
+        if (!Club.walkable(w.p.x, w.p.z, wy) || (Club.walkable(w.p.x + mx, w.p.z + mz, wy) && okH(w.p.x + mx, w.p.z + mz))) { w.p.x += mx; w.p.z += mz; }
+        else if (Club.walkable(w.p.x + mx, w.p.z, wy) && okH(w.p.x + mx, w.p.z)) w.p.x += mx;
+        else if (Club.walkable(w.p.x, w.p.z + mz, wy) && okH(w.p.x, w.p.z + mz)) w.p.z += mz;
       }
       const L = Club.data.lot; w.p.x = clamp(w.p.x, -L.w / 2 - 6, L.w / 2 + 6); w.p.z = clamp(w.p.z, -L.d / 2 - 6, L.d / 2 + 20);
       // altura: sube a escenarios/tarimas
       const gy = Club.surfAt(w.p.x, w.p.z, w.y || 0);
-      w.y = lerp(w.y == null ? gy : w.y, gy, 1 - Math.exp(-dt * 8));
+      w.y = gy < (w.y || 0) - 0.7 ? lerp(w.y, gy, 1 - Math.exp(-dt * 5)) : lerp(w.y == null ? gy : w.y, gy, 1 - Math.exp(-dt * 8));
       const bob = (Math.abs(w.mv.x) + Math.abs(w.mv.y)) > 0.1 ? Math.sin(World.t * 9) * 0.03 : 0;
       c.position.set(w.p.x, 1.68 + w.y + bob, w.p.z);
       const d = new V3(-Math.sin(w.yaw) * Math.cos(w.pitch), Math.sin(w.pitch), -Math.cos(w.yaw) * Math.cos(w.pitch));

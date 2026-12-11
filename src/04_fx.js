@@ -14,22 +14,29 @@ const FX = {
     const h = World.renderer.domElement.height, sc = h / (2 * Math.tan(World.camera.fov * DEG / 2));
     for (const p of [this.sparks, this.smoke, this.confetti]) { p.mat.uniforms.uScale.value = sc; p.update(dt); }
     Fireworks.update(dt);
+    if (typeof Balloons !== 'undefined') Balloons.update(dt);
   },
-  clear() { for (const p of [this.sparks, this.smoke, this.confetti]) p.clear(); Fireworks.shells.length = 0; }
+  clear() { for (const p of [this.sparks, this.smoke, this.confetti]) p.clear(); Fireworks.shells.length = 0; if (typeof Balloons !== 'undefined') Balloons.clear(); }
 };
 
 /* --- Haz de luz volumétrico (falso) con mancha en el suelo --- */
 const BEAM_GEO = (() => { const g = new THREE.CylinderGeometry(0.05, 1, 1, 22, 10, true); g.translate(0, -0.5, 0); return g; })();
-const BEAM_VERT = `varying float vL; varying vec3 vN; varying vec3 vV; varying vec3 vW;
-void main(){ vL = -position.y; vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; vec4 mv = viewMatrix*w; vV = -mv.xyz; vN = normalize(mat3(modelMatrix)*normal); vN = normalize((viewMatrix*vec4(vN,0.0)).xyz); gl_Position = projectionMatrix*mv; }`;
-const BEAM_FRAG = NOISE_GLSL + `uniform vec3 color; uniform float intensity; uniform float haze; uniform float time; uniform float soft;
-varying float vL; varying vec3 vN; varying vec3 vV; varying vec3 vW;
+const BEAM_VERT = `varying float vL; varying vec3 vN; varying vec3 vV; varying vec3 vW; varying float vA;
+void main(){ vL = -position.y; vA = uv.x; vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; vec4 mv = viewMatrix*w; vV = -mv.xyz; vN = normalize(mat3(modelMatrix)*normal); vN = normalize((viewMatrix*vec4(vN,0.0)).xyz); gl_Position = projectionMatrix*mv; }`;
+const BEAM_FRAG = NOISE_GLSL + `uniform vec3 color; uniform float intensity; uniform float haze; uniform float time; uniform float soft; uniform float gobo;
+varying float vL; varying vec3 vN; varying vec3 vV; varying vec3 vW; varying float vA;
 void main(){
   float e = abs(dot(normalize(vN), normalize(vV)));
   e = pow(e, soft);
   float along = pow(max(1.0 - vL, 0.0), 1.15) * smoothstep(0.0, 0.03, vL);
   vec2 q = vW.xz*0.35 + vec2(vW.y*0.4, -vW.y*0.2); float n = 0.35 + 0.45*vnoise(q + vec2(time*0.12, time*0.07)) + 0.2*vnoise(q*2.7 - vec2(time*0.2, 0.0));
-  float a = e * along * mix(1.0, n, 0.75) * intensity * haze;
+  float gm = 1.0; int G = int(gobo + 0.5);
+  if (G == 1) gm = step(0.5, fract(vA * 10.0 + time * 0.15)) * step(0.35, fract(vL * 16.0 - time * 0.6)) * 1.6;
+  else if (G == 2) gm = 0.15 + 1.2 * step(0.55, fract(vA * 6.0 + time * 0.25));
+  else if (G == 3) gm = 0.25 + 1.1 * step(0.5, fract(vL * 9.0 - time * 1.2));
+  else if (G == 4) gm = 0.1 + 1.5 * pow(abs(sin(vA * 15.708 + time * 0.6)), 6.0);
+  else if (G == 5) gm = 0.3 + 1.1 * vnoise(vec2(vA * 14.0, vL * 7.0 - time * 1.5));
+  float a = e * along * mix(1.0, n, 0.75) * intensity * haze * gm;
   a += smoothstep(0.06, 0.0, vL) * e * intensity * 2.0;
   gl_FragColor = vec4(color * a, 1.0);
 }`;
@@ -38,7 +45,7 @@ class Beam {
   constructor(opt) {
     opt = opt || {};
     this.spread = opt.spread || 0.03; this.maxLen = opt.maxLen || 30;
-    this.mat = new THREE.ShaderMaterial({ uniforms: { color: { value: new THREE.Color(1, 1, 1) }, intensity: { value: 1 }, haze: { value: 1 }, time: { value: 0 }, soft: { value: opt.soft || 1.6 } }, vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+    this.k = 1; this.mat = new THREE.ShaderMaterial({ uniforms: { color: { value: new THREE.Color(1, 1, 1) }, intensity: { value: 1 }, haze: { value: 1 }, time: { value: 0 }, soft: { value: opt.soft || 1.6 }, gobo: { value: 0 } }, vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
     this.mesh = new THREE.Mesh(BEAM_GEO, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
     FX.root.add(this.mesh);
     if (opt.floor !== false) {
@@ -61,7 +68,7 @@ class Beam {
     const w = Math.max(0.03, L * this.spread);
     m.scale.set(w, L, w);
     this.mat.uniforms.color.value.copy(color);
-    this.mat.uniforms.intensity.value = inten * 0.33;
+    this.mat.uniforms.intensity.value = inten * 0.33 * this.k;
     this.mat.uniforms.haze.value = haze;
     this.mat.uniforms.time.value = World.t;
     if (this.spot) {

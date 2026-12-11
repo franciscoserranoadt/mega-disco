@@ -76,6 +76,7 @@ function fixtureColor(it, S, idx, out) {
   if (m === 'arcoiris') return out.setHSL(fract(S.t * 0.08 + idx * 0.07), 1, 0.5);
   if (m === 'dos') { const k = Math.floor(S.beat / 2 + idx * 0.5) % 2; return out.set(k ? (it.p.color2 || '#ff00aa') : (it.p.color || '#00e5ff')); }
   // paleta del área: cambia cada 4 tiempos (cada compás), o cada tiempo en el drop
-  const step = S.sec === 'drop' ? Math.floor(S.beat) : Math.floor(S.beat / 4);
-  return out.set(palColor(S.pal, step + (it.p.spread !== false ? idx : 0)));
+  const cc = it.p.ccol || 'auto';
+  const step = cc === 'tiempo' ? Math.floor(S.beat) : cc === 'compas' ? Math.floor(S.beat / 4) : cc === 'lento' ? Math.floor(S.beat / 16) : cc === 'fijo' ? 0 : S.sec === 'drop' ? Math.floor(S.beat) : Math.floor(S.beat / 4);
+  return out.set(palColor(S.pal, step + (it.p.unico === 'si' ? 0 : idx)));
 }

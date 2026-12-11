@@ -55,6 +55,9 @@ function headGeos() {
   HEAD_GEO.wash = new THREE.CircleGeometry(0.15, 18).rotateX(Math.PI / 2).translate(0, -0.245, 0);
   return HEAD_GEO;
 }
+const _hd = new V3();
+const GOBOS = [['liso', 'Liso'], ['puntos', 'Puntos'], ['rayas', 'Rayos'], ['anillos', 'Anillos'], ['estrella', 'Estrella'], ['agua', 'Efecto agua']];
+const GOBO_IDX = { liso: 0, puntos: 1, rayas: 2, anillos: 3, estrella: 4, agua: 5 };
 class Head {
   constructor(parent, x, y, z, opt) {
     const G = headGeos(); opt = opt || {};
@@ -70,22 +73,33 @@ class Head {
     this.o = new V3(); this.d = new V3(); this.q = new THREE.Quaternion();
   }
   aim(pan, tilt) { this.yoke.rotation.y = pan; this.head.rotation.x = -tilt; }
-  render(color, inten, S) {
+  render(color, inten, S, p) {
+    p = p || {};
+    const zoom = p.zoom || 1, nP = +(p.prisma || 1), gob = GOBO_IDX[p.gobo || 'liso'] || 0;
+    if (this.baseSpread == null) this.baseSpread = this.beam.spread;
+    this.extra = this.extra || [];
+    while (this.extra.length < nP - 1) this.extra.push(new Beam({ spread: this.baseSpread, soft: this.beam.mat.uniforms.soft.value, maxLen: this.beam.maxLen, floor: true }));
+    const all = [this.beam, ...this.extra];
+    for (let k = 0; k < all.length; k++) { const b = all[k]; b.spread = this.baseSpread * zoom; b.k = p.haz != null ? p.haz : 1; b.mat.uniforms.gobo.value = gob; if (k >= nP) b.hide(); }
     this.lensMat.color.copy(color).multiplyScalar(0.3 + inten * 3);
     const gs = (this.wash ? 1.1 : 0.75) * Math.min(1.6, inten); this.glare.scale.set(gs, gs, 1); this.glareMat.color.copy(color).multiplyScalar(Math.min(1.2, inten * 0.8)); this.glare.visible = inten > 0.05;
     this.head.updateWorldMatrix(true, false);
     this.o.set(0, -0.25, 0).applyMatrix4(this.head.matrixWorld);
     this.head.getWorldQuaternion(this.q); this.d.set(0, -1, 0).applyQuaternion(this.q);
-    this.beam.set(this.o, this.d, color, inten, S.haze, S.box, 0);
+    this.beam.set(this.o, this.d, color, inten / Math.sqrt(nP), S.haze, S.box, 0);
+    if (nP > 1) { // prisma: abre el haz en varios
+      const a = 0.12 * zoom, rot = S.t * 0.8;
+      for (let k = 0; k < nP - 1; k++) { const ph = rot + k * TAU / (nP - 1); _hd.set(Math.sin(a) * Math.cos(ph), -Math.cos(a), Math.sin(a) * Math.sin(ph)).applyQuaternion(this.q); this.extra[k].set(this.o, _hd, color, inten / Math.sqrt(nP), S.haze, S.box, 0); }
+    }
   }
-  dispose() { this.beam.dispose(); this.lensMat.dispose(); this.glareMat.dispose(); }
+  dispose() { this.beam.dispose(); (this.extra || []).forEach(b => b.dispose()); this.lensMat.dispose(); this.glareMat.dispose(); }
 }
 
 // patrones de movimiento: devuelve [pan, tilt] (pan 0 = hacia delante del objeto)
 const MOVES = [['auto', 'Auto (sigue la música)'], ['barrido', 'Barrido'], ['circulo', 'Círculos'], ['abanico', 'Abanico'], ['cruz', 'Cruzados'], ['ola', 'Ola'], ['aleatorio', 'Aleatorio'], ['publico', 'Al público'], ['cielo', 'Al cielo'], ['fijo', 'Fijo']];
 function headMove(it, S, i, n, out) {
   let m = it.p.mov || 'auto';
-  const v = it.p.vel || 1, b = S.beat * v, t = S.t * v, k = it.idx || 0, I = i + k * n;
+  const v = it.p.vel || 1, b = S.beat * v, t = S.t * v, k = it.idx || 0, fs = it.p.fase || 'escalonado', I = fs === 'unisono' ? 0 : i + k * n;
   if (m === 'auto') m = S.sec === 'drop' ? (Math.floor(S.bar / 4) % 2 ? 'abanico' : 'cruz') : S.sec === 'build' ? 'circulo' : S.sec === 'break' ? 'publico' : S.sec === 'intro' ? 'ola' : 'barrido';
   const off = (I - (n - 1) / 2) * 0.22;
   switch (m) {
@@ -98,6 +112,12 @@ function headMove(it, S, i, n, out) {
     case 'publico': out[0] = off * 0.6 + Math.sin(t * 0.3 + I) * 0.15; out[1] = 0.25 + 0.08 * Math.sin(t * 0.5 + I); break;
     case 'cielo': out[0] = Math.sin(t * 0.4 + I * 0.7) * 0.7 + off; out[1] = Math.PI - 0.35 - 0.3 * Math.abs(Math.sin(t * 0.3 + I)); break;
     default: out[0] = (it.p.pan || 0) * DEG; out[1] = (it.p.tilt != null ? it.p.tilt : 30) * DEG;
+  }
+  if (m !== 'fijo') {
+    const amp = it.p.amp != null ? it.p.amp : 1;
+    if (amp !== 1) { if (m === 'circulo') out[1] *= amp; else { out[0] *= amp; out[1] = 0.55 + (out[1] - 0.55) * amp; } }
+    if (fs === 'espejo' && (i + k) % 2 === 1) out[0] = -out[0];
+    out[1] = clamp(out[1] + (it.p.incl || 0) * DEG, 0, 3.05);
   }
   return out;
 }
@@ -125,7 +145,16 @@ const P_LIGHT = [...P_COLOR,
   { k: 'vel', n: 'Velocidad', t: 'range', min: 0.2, max: 3, step: 0.1, d: 1 },
   { k: 'fx', n: 'Efecto', t: 'sel', o: [['auto', 'Auto (sigue la música)'], ['ninguno', 'Encendido fijo'], ['pulso', 'Pulso al ritmo'], ['estrobo', 'Estrobo'], ['chase', 'Persecución']], d: 'auto' },
   { k: 'dim', n: 'Intensidad', t: 'range', min: 0, max: 1.5, step: 0.05, d: 1 },
-  { k: 'h', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 25, step: 0.5, d: 0 }
+  { k: 'h', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 25, step: 0.5, d: 0 },
+  { k: 'amp', n: 'Amplitud del movimiento', t: 'range', min: 0.1, max: 2, step: 0.05, d: 1, show: p => p.mov !== 'fijo' },
+  { k: 'incl', n: 'Inclinación extra', t: 'range', min: -60, max: 60, step: 5, d: 0, show: p => p.mov !== 'fijo' },
+  { k: 'fase', n: 'Sincronía entre focos', t: 'sel', o: [['escalonado', 'Escalonados (ola)'], ['unisono', 'Todos a la vez'], ['espejo', 'En espejo']], d: 'escalonado' },
+  { k: 'zoom', n: 'Zoom (ancho del haz)', t: 'range', min: 0.3, max: 4, step: 0.1, d: 1 },
+  { k: 'gobo', n: 'Gobo (dibujo del haz)', t: 'sel', o: GOBOS, d: 'liso' },
+  { k: 'prisma', n: 'Prisma (multiplica el haz)', t: 'sel', o: [['1', 'Sin prisma'], ['3', '3 haces'], ['5', '5 haces'], ['8', '8 haces']], d: '1' },
+  { k: 'haz', n: 'Visibilidad del haz en el humo', t: 'range', min: 0, max: 2.5, step: 0.1, d: 1 },
+  { k: 'ccol', n: 'Cambio de color', t: 'sel', o: [['auto', 'Auto (más rápido en el drop)'], ['tiempo', 'Cada golpe'], ['compas', 'Cada compás'], ['lento', 'Lento'], ['fijo', 'No cambia']], d: 'auto', show: p => (p.cmode || 'paleta') === 'paleta' },
+  { k: 'unico', n: 'Todos del mismo color', t: 'sel', o: [['no', 'No, alternados'], ['si', 'Sí']], d: 'no', show: p => (p.cmode || 'paleta') === 'paleta' }
 ];
 const P_TRIG = { k: 'trig', n: '¿Cuándo se dispara?', t: 'sel', o: [['drop', 'Solo: en el momento fuerte (drop)'], ['c8', 'Solo: cada 8 compases (a menudo)'], ['c16', 'Solo: cada 16 compases'], ['beat', 'Solo: a cada golpe durante el drop'], ['siempre', 'Sin parar'], ['manual', 'Solo cuando yo pulse el botón']], d: 'drop' };
 // ¿debe dispararse un efecto este frame?

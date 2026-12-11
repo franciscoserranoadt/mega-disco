@@ -233,6 +233,18 @@ function addReflection(mat, k, blur) {
   return mat;
 }
 
+// suelo rectangular (x0,z0)-(x1,z1) con agujeros (polígonos [[x,z],...]) ; uv 0..1 en el rectángulo
+function floorGeo(x0, z0, x1, z1, holes, uvMeters) {
+  const sh = new THREE.Shape([new THREE.Vector2(x0, -z0), new THREE.Vector2(x1, -z0), new THREE.Vector2(x1, -z1), new THREE.Vector2(x0, -z1)]);
+  for (const h of holes || []) sh.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(p[0], -p[1]))));
+  const g = new THREE.ShapeGeometry(sh, 2); g.rotateX(-Math.PI / 2);
+  const P = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); if (uvMeters) uv.setXY(i, x - x0, z1 - z); else uv.setXY(i, (x - x0) / (x1 - x0), (z1 - z) / (z1 - z0)); }
+  return g;
+}
+// anillo: rectángulo grande con un hueco rectangular
+function ringGeo(R, hx, hz) { return floorGeo(-R, -R, R, R, [[[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]]]); }
+
 /* --- Texturas procedurales --- */
 const Tex = {
   cache: {},
@@ -430,7 +442,7 @@ const World = {
     const s = this.scene;
     const at = Tex.asphalt(); at.repeat.set(120, 120);
     const g = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshStandardMaterial({ map: at, color: 0x8a8a90, roughness: 0.92 }));
-    g.rotation.x = -Math.PI / 2; g.position.y = -0.03; g.receiveShadow = true; s.add(g); this.groundMesh = g;
+    g.rotation.x = -Math.PI / 2; g.position.y = -0.03; this.groundMat = g.material; g.receiveShadow = true; s.add(g); this.groundMesh = g;
     // mar al norte (z negativo)
     this.seaMat = new THREE.ShaderMaterial({ uniforms: { time: { value: 0 }, sunDir: { value: this.sunDir }, night: { value: 1 }, dusk: { value: 0 }, deep: { value: new THREE.Color(0x01070c) }, glowC: { value: new THREE.Color(0x000000) }, glow: { value: 0 }, scale: { value: 0.05 } }, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, fog: false });
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(6000, 2600), this.seaMat); sea.rotation.x = -Math.PI / 2; sea.position.set(0, -0.6, -1480); s.add(sea);
@@ -460,13 +472,18 @@ const World = {
     const g = this.lotGroup = new THREE.Group(); this.scene.add(g);
     // acera alrededor de la parcela
     const pv = Tex.get('concrete').clone(); pv.needsUpdate = true; pv.repeat.set((W + 16) / 4, (D + 16) / 4);
-    const side = new THREE.Mesh(new THREE.PlaneGeometry(W + 16, D + 16), new THREE.MeshStandardMaterial({ map: pv, color: 0x6a6a70, roughness: 0.9 }));
-    side.rotation.x = -Math.PI / 2; side.position.y = -0.015; side.receiveShadow = true; g.add(side);
+    // el suelo general deja un hueco donde está la parcela (para poder hundir pistas)
+    this.groundMesh.geometry.dispose(); const at = this.groundMat.map; at.repeat.set(120, 120);
+    this.groundMesh.geometry = ringGeo(1500, W / 2 + 8, D / 2 + 8); this.groundMesh.rotation.x = 0;
+    pv.repeat.set((W + 16) / 4, (D + 16) / 4);
+    const side = new THREE.Mesh(floorGeo(-W / 2 - 8, -D / 2 - 8, W / 2 + 8, D / 2 + 8, [[[-W / 2, -D / 2], [W / 2, -D / 2], [W / 2, D / 2], [-W / 2, D / 2]]]), new THREE.MeshStandardMaterial({ map: pv, color: 0x6a6a70, roughness: 0.9 }));
+    side.position.y = -0.015; side.receiveShadow = true; g.add(side);
     // suelo de la parcela: baldosa de patio clara para ver bien dónde se construye
     const lt = Tex.canvas(256, 256, (x, w, h) => { x.fillStyle = '#8c8a92'; x.fillRect(0, 0, w, h); Tex.noiseFill(x, w, h, 9000, 0.08, 17); x.fillStyle = 'rgba(30,26,40,0.55)'; for (let i = 0; i <= 4; i++) { x.fillRect(i * 64 - 1, 0, 2, h); x.fillRect(0, i * 64 - 1, w, 2); } });
     lt.repeat.set(W / 4, D / 4);
-    const lot = new THREE.Mesh(new THREE.PlaneGeometry(W, D), addReflection(new THREE.MeshStandardMaterial({ map: lt, roughness: 0.55, metalness: 0.05, emissive: 0x2a2440, emissiveIntensity: 0.35 }), 0.12, 3));
-    lot.rotation.x = -Math.PI / 2; lot.position.y = -0.005; lot.receiveShadow = true; g.add(lot); this.lotFloor = lot;
+    this.lotW = W; this.lotD = D;
+    const lot = new THREE.Mesh(floorGeo(-W / 2, -D / 2, W / 2, D / 2, []), addReflection(new THREE.MeshStandardMaterial({ map: lt, roughness: 0.55, metalness: 0.05, emissive: 0x2a2440, emissiveIntensity: 0.35 }), 0.12, 3));
+    lot.position.y = -0.005; lot.receiveShadow = true; g.add(lot); this.lotFloor = lot;
     if (this.mirror) this.mirror.hide.push(lot);
     const edge = new GB(); const t = 0.12;
     edge.box(new V3(0, 0.03, -D / 2), AX.x, AX.y, AX.z, W, 0.06, t); edge.box(new V3(0, 0.03, D / 2), AX.x, AX.y, AX.z, W, 0.06, t);
@@ -502,6 +519,7 @@ const World = {
     for (let i = 0; i < this.city.count; i++) { this.city.getMatrixAt(i, m); m.decompose(p, q, sc); if (Math.abs(p.x) < W / 2 + 60 + sc.x / 2 && Math.abs(p.z) < D / 2 + 60 + sc.z / 2) { m.makeScale(0, 0, 0); this.city.setMatrixAt(i, m); } }
     this.city.instanceMatrix.needsUpdate = true;
   },
+  setLotHoles(holes) { if (!this.lotFloor) return; this.lotFloor.geometry.dispose(); this.lotFloor.geometry = floorGeo(-this.lotW / 2, -this.lotD / 2, this.lotW / 2, this.lotD / 2, holes); },
   takeLight() { const p = this.pool.find(x => !x.used); if (!p) return null; p.used = true; return p.l; },
   freeLights() { for (const p of this.pool) { p.used = false; p.l.intensity = 0; p.l.position.set(0, -50, 0); } },
   update(dt, focus) {

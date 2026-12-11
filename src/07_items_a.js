@@ -20,7 +20,7 @@ function headsItem(it, ctx, opt) {
       for (let i = 0; i < n; i++) {
         headMove(it, S, i, n, _dir); heads[i].aim(_dir[0], _dir[1]);
         fixtureColor(it, S, i, _col);
-        heads[i].render(_col, fxInten(it, S, i) * (opt.k || 1), S);
+        heads[i].render(_col, fxInten(it, S, i) * (opt.k || 1), S, it.p);
       }
     }, dispose() { heads.forEach(h => h.dispose()); }
   };
@@ -31,7 +31,7 @@ def('mh_spot', { cat: 'luces', name: 'Cabeza móvil Spot', icon: '🔆', w: 1, d
 def('mh_wash', { cat: 'luces', name: 'Cabeza móvil Wash', icon: '🌈', w: 1, d: 1, hang: true, params: P_LIGHT, build: (it, ctx) => headsItem(it, ctx, { spread: 0.2, soft: 2.4, k: 0.9, wash: true }) });
 
 def('par', {
-  cat: 'luces', name: 'Barra de focos PAR', icon: '🎚️', w: 3, d: 1, hang: true, params: [...P_COLOR, { k: 'tilt', n: 'Inclinación', t: 'range', min: 0, max: 80, step: 5, d: 35 }, P_LIGHT[6], P_LIGHT[7], P_LIGHT[8]],
+  cat: 'luces', name: 'Barra de focos PAR', icon: '🎚️', w: 3, d: 1, hang: true, params: [...P_COLOR, { k: 'tilt', n: 'Inclinación', t: 'range', min: 0, max: 80, step: 5, d: 35 }, { k: 'barre', n: 'Barrido lateral', t: 'sel', o: [['no', 'Quietos'], ['si', 'Se mueven de lado a lado']], d: 'no' }, P_LIGHT.find(q => q.k === 'vel'), P_LIGHT.find(q => q.k === 'fx'), P_LIGHT.find(q => q.k === 'dim'), P_LIGHT.find(q => q.k === 'h'), P_LIGHT.find(q => q.k === 'zoom'), P_LIGHT.find(q => q.k === 'haz'), P_LIGHT.find(q => q.k === 'ccol'), P_LIGHT.find(q => q.k === 'unico')],
   build(it, ctx) {
     const g = new THREE.Group(), H = mountH(it, ctx, 6); rig(g, it, ctx, H, 2.6);
     const pars = []; const geo = new THREE.CylinderGeometry(0.13, 0.11, 0.3, 12);
@@ -44,7 +44,7 @@ def('par', {
     return {
       g, update(S) {
         pars.forEach((q, i) => {
-          q.p.rotation.x = -(it.p.tilt || 35) * DEG;
+          q.p.rotation.x = -(it.p.tilt || 35) * DEG; q.p.rotation.y = it.p.barre === 'si' ? Math.sin(S.t * 0.9 * (it.p.vel || 1) + i * 0.5) * 0.6 : 0; q.beam.spread = 0.22 * (it.p.zoom || 1); q.beam.k = it.p.haz != null ? it.p.haz : 1;
           fixtureColor(it, S, i, _col); const k = fxInten(it, S, i);
           q.lm.color.copy(_col).multiplyScalar(0.3 + k * 3);
           q.p.updateWorldMatrix(true, false); _v.set(0, -0.3, 0).applyMatrix4(q.p.matrixWorld);
@@ -106,7 +106,7 @@ def('ledbar', {
   }
 });
 def('blinder', {
-  cat: 'luces', name: 'Cegadora (blinder)', icon: '🌟', w: 1, d: 1, hang: true, test: 1, desc: 'Fogonazo de luz cálida hacia el público en los momentos fuertes.', params: [{ k: 'h', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 25, step: 0.5, d: 0 }],
+  cat: 'luces', name: 'Cegadora (blinder)', icon: '🌟', w: 1, d: 1, hang: true, test: 1, desc: 'Fogonazo de luz cálida hacia el público en los momentos fuertes.', params: [{ k: 'color', n: 'Color', t: 'color', d: '#ffb37a' }, { k: 'dim', n: 'Intensidad', t: 'range', min: 0.2, max: 2, step: 0.1, d: 1 }, { k: 'h', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 25, step: 0.5, d: 0 }],
   build(it, ctx) {
     const g = new THREE.Group(), H = mountH(it, ctx, 6); rig(g, it, ctx, H, 1);
     mesh(new THREE.BoxGeometry(0.8, 0.8, 0.2), M.dark, g, 0, H - 0.4, 0);
@@ -118,16 +118,16 @@ def('blinder', {
         if (it._test > 0 && it._test--) v = 1.6;
         if (S.ev.drop || S.manual.pyro || (S.sec === 'drop' && S.ev.bar && S.secI % 4 === 0)) v = 1.6;
         v = Math.max(0.03, v * Math.exp(-dt * 3));
-        lm.color.setRGB(1, 0.6, 0.25).multiplyScalar(0.3 + v * 5);
+        const bc = _col2.set(it.p.color || '#ffb37a'); v *= 1; lm.color.copy(bc).multiplyScalar((0.3 + v * 5) * (it.p.dim || 1));
         g.updateWorldMatrix(true, false); o.set(0, H - 0.4, 0.3).applyMatrix4(g.matrixWorld); d.set(0, -0.35, 1).normalize().transformDirection(g.matrixWorld);
-        fl.set(o, d, _col.setRGB(1, 0.6, 0.3), v * 0.8, S.haze, S.box, 0);
+        fl.set(o, d, bc, v * 0.8 * (it.p.dim || 1), S.haze, S.box, 0);
         if (v > 0.5) S.blind = Math.max(S.blind, v);
       }, dispose() { fl.dispose(); }
     };
   }
 });
 def('mirrorball', {
-  cat: 'luces', name: 'Bola de espejos', icon: '🪩', w: 1, d: 1, hang: true, params: [{ k: 'size', n: 'Tamaño', t: 'range', min: 0.4, max: 3, step: 0.1, d: 0.9 }, { k: 'vel', n: 'Velocidad de giro', t: 'range', min: 0, max: 3, step: 0.1, d: 1 }, { k: 'h', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 25, step: 0.5, d: 0 }],
+  cat: 'luces', name: 'Bola de espejos', icon: '🪩', w: 1, d: 1, hang: true, params: [{ k: 'dots', n: 'Color de los reflejos', t: 'sel', o: [['blanco', 'Blanco'], ['paleta', 'Paleta de la sala'], ['arcoiris', 'Arcoíris'], ['fijo', 'Color a elegir']], d: 'blanco' }, { k: 'color', n: 'Color', t: 'color', d: '#ffffff', show: p => p.dots === 'fijo' }, { k: 'tam', n: 'Tamaño de los reflejos', t: 'range', min: 0.3, max: 3, step: 0.1, d: 1 }, { k: 'size', n: 'Tamaño', t: 'range', min: 0.4, max: 3, step: 0.1, d: 0.9 }, { k: 'vel', n: 'Velocidad de giro', t: 'range', min: 0, max: 3, step: 0.1, d: 1 }, { k: 'h', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 25, step: 0.5, d: 0 }],
   build(it, ctx) {
     const g = new THREE.Group(), H = mountH(it, ctx, 7) - 0.3, R = it.p.size || 0.9;
     const gb = new GB(); gb.cyl(new V3(0, H + R, 0), new V3(0, ctx.interior ? ctx.ceil : H + R + 1.5, 0), 0.02, 6); mesh(gb.build(), M.dark, g);
@@ -154,7 +154,7 @@ def('mirrorball', {
           pos[i * 3] = c.x + dd.x * t; pos[i * 3 + 1] = c.y + dd.y * t; pos[i * 3 + 2] = c.z + dd.z * t;
         }
         pg.attributes.position.needsUpdate = true;
-        pm.opacity = Math.min(1, k); pm.color.setRGB(1, 1, 1).lerp(_col.set(palColor(S.pal, Math.floor(S.beat / 8))), 0.25);
+        const dc = it.p.dots || 'blanco'; pm.opacity = Math.min(1, k); if (dc === 'paleta') pm.color.set(palColor(S.pal, Math.floor(S.beat / 4))); else if (dc === 'arcoiris') pm.color.setHSL(fract(S.t * 0.1), 1, 0.6); else if (dc === 'fijo') pm.color.set(it.p.color || '#ffffff'); else pm.color.setRGB(1, 1, 1).lerp(_col.set(palColor(S.pal, Math.floor(S.beat / 8))), 0.25); pm.size = 0.35 * (it.p.tam || 1);
         _v.set(c.x + 6, c.y - 4, c.z + 6); _v2.copy(c).sub(_v).normalize(); pin.set(_v, _v2, _col.setRGB(1, 1, 1), k * 0.6, S.haze, null, 0);
         _v.set(c.x - 6, c.y - 4, c.z - 6); _v2.copy(c).sub(_v).normalize(); pin2.set(_v, _v2, _col, k * 0.6, S.haze, null, 0);
         pin.mesh.scale.y = pin2.mesh.scale.y = Math.min(pin.mesh.scale.y, 8.5);
@@ -238,7 +238,7 @@ def('searchlight', {
   }
 });
 def('matrix', {
-  cat: 'luces', name: 'Matriz de lámparas', icon: '🔳', w: 3, d: 1, params: [{ k: 'color', n: 'Color', t: 'color', d: '#ffb050' }, { k: 'ori', n: 'Posición', t: 'sel', o: [['pie', 'De pie'], ['techo', 'Colgada']], d: 'pie' }],
+  cat: 'luces', name: 'Matriz de lámparas', icon: '🔳', w: 3, d: 1, params: [{ k: 'pat', n: 'Patrón', t: 'sel', o: [['auto', 'Auto (sigue la música)'], ['ola', 'Ola'], ['anillos', 'Anillos'], ['aleatorio', 'Aleatorio'], ['chase', 'Persecución'], ['todas', 'Todas al ritmo'], ['fijo', 'Encendidas']], d: 'auto' }, { k: 'color', n: 'Color', t: 'color', d: '#ffb050' }, { k: 'ori', n: 'Posición', t: 'sel', o: [['pie', 'De pie'], ['techo', 'Colgada']], d: 'pie' }],
   build(it, ctx) {
     const g = new THREE.Group(), N = 5, S0 = 0.5, H = it.p.ori === 'techo' ? mountH(it, ctx, 6) : 1.5;
     if (it.p.ori === 'techo') rig(g, it, ctx, H + 1.4, 2.8); else trussMesh(g, [new V3(0, 0, 0), new V3(0, H - 1.3, 0)], 0.3);
@@ -250,7 +250,7 @@ def('matrix', {
         const b = S.beat; _col.set(it.p.color || '#ffb050');
         mats.forEach((m, i) => {
           const x = i % N - 2, y = Math.floor(i / N) - 2, r = Math.hypot(x, y);
-          let v = S.sec === 'drop' ? (fract(r * 0.25 - b * 0.5) < 0.3 ? 1 : 0.05) : S.sec === 'build' ? (Math.floor(b * 4) % 25 === i ? 1 : 0.1) : 0.25 + 0.75 * Math.pow(0.5 + 0.5 * Math.sin(S.t * 2 + x * 0.8 + y * 0.5), 3);
+          const pt = it.p.pat || 'auto'; let v = pt === 'ola' ? 0.1 + 0.9 * Math.pow(0.5 + 0.5 * Math.sin(S.t * 3 - x * 0.9), 3) : pt === 'anillos' ? (fract(r * 0.25 - b * 0.5) < 0.3 ? 1 : 0.05) : pt === 'aleatorio' ? (noise1(S.t * 4 + i * 5.3) > 0.55 ? 1 : 0.06) : pt === 'chase' ? (Math.floor(b * 4) % 25 === i ? 1 : 0.1) : pt === 'todas' ? 0.15 + 0.85 * Math.pow(1 - fract(b), 2) : pt === 'fijo' ? 1 : S.sec === 'drop' ? (fract(r * 0.25 - b * 0.5) < 0.3 ? 1 : 0.05) : S.sec === 'build' ? (Math.floor(b * 4) % 25 === i ? 1 : 0.1) : 0.25 + 0.75 * Math.pow(0.5 + 0.5 * Math.sin(S.t * 2 + x * 0.8 + y * 0.5), 3);
           m.color.copy(_col).multiplyScalar(0.05 + v * 4 * S.master);
         });
       }
@@ -258,28 +258,30 @@ def('matrix', {
   }
 });
 def('halo', {
-  cat: 'luces', name: 'Aro LED gigante', icon: '⭕', w: 6, d: 6, hang: true, params: [...P_COLOR, { k: 'size', n: 'Diámetro', t: 'range', min: 2, max: 16, step: 0.5, d: 6 }, { k: 'h', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 25, step: 0.5, d: 0 }, { k: 'tilt', n: 'Inclinación', t: 'range', min: 0, max: 90, step: 5, d: 0 }],
+  cat: 'luces', name: 'Aro LED gigante', icon: '⭕', w: 6, d: 6, hang: true, params: [{ k: 'vel', n: 'Velocidad', t: 'range', min: 0, max: 4, step: 0.1, d: 1 }, { k: 'seg', n: 'Segmentos', t: 'range', min: 2, max: 40, step: 1, d: 16 }, ...P_COLOR, { k: 'size', n: 'Diámetro', t: 'range', min: 2, max: 16, step: 0.5, d: 6 }, { k: 'h', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 25, step: 0.5, d: 0 }, { k: 'tilt', n: 'Inclinación', t: 'range', min: 0, max: 90, step: 5, d: 0 }],
   build(it, ctx) {
     const g = new THREE.Group(), H = mountH(it, ctx, 8) - 0.3, R = (it.p.size || 6) / 2;
     const ring = new THREE.Group(); ring.position.y = H; ring.rotation.x = (it.p.tilt || 0) * DEG; g.add(ring);
     mesh(new THREE.TorusGeometry(R, 0.1, 8, 64).rotateX(Math.PI / 2), M.dark, ring);
-    const mat = new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color() }, c2: { value: new THREE.Color() }, beat: { value: 0 }, k: { value: 1 } }, vertexShader: SCREEN_VERT, fragmentShader: `uniform vec3 c, c2; uniform float beat, k; varying vec2 vUv; void main(){ float x = vUv.x; float on = step(0.5, fract(x*16.0 - beat*0.5)); vec3 cc = mix(c, c2, on); gl_FragColor = vec4(cc*(0.5+on*2.5)*k, 1.0); }`, fog: false });
+    const mat = new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color() }, c2: { value: new THREE.Color() }, beat: { value: 0 }, k: { value: 1 }, seg: { value: 16 } }, vertexShader: SCREEN_VERT, fragmentShader: `uniform vec3 c, c2; uniform float beat, k, seg; varying vec2 vUv; void main(){ float x = vUv.x; float on = step(0.5, fract(x*seg - beat*0.5)); vec3 cc = mix(c, c2, on); gl_FragColor = vec4(cc*(0.5+on*2.5)*k, 1.0); }`, fog: false });
     mesh(new THREE.TorusGeometry(R, 0.06, 6, 96).rotateX(Math.PI / 2), mat, ring, 0, -0.08, 0, false);
     if (!ctx.interior || H < ctx.ceil - 2) for (let i = 0; i < 3; i++) { const a = i / 3 * TAU; const gb = new GB(); gb.cyl(new V3(Math.cos(a) * R, H, Math.sin(a) * R), new V3(0, H + R * 0.8, 0), 0.015, 4); mesh(gb.build(), M.dark, g); }
     else { const gb = new GB(); for (let i = 0; i < 3; i++) { const a = i / 3 * TAU; gb.cyl(new V3(Math.cos(a) * R, H, Math.sin(a) * R), new V3(Math.cos(a) * R, ctx.ceil, Math.sin(a) * R), 0.015, 4); } mesh(gb.build(), M.dark, g); }
-    return { g, update(S) { fixtureColor(it, S, 0, _col); fixtureColor(it, S, 1, _col2); mat.uniforms.c.value.copy(_col); mat.uniforms.c2.value.copy(_col2); mat.uniforms.beat.value = S.beat; mat.uniforms.k.value = S.master * (0.6 + 0.6 * Math.pow(1 - fract(S.beat), 2)); }, dispose() { mat.dispose(); } };
+    return { g, update(S) { fixtureColor(it, S, 0, _col); fixtureColor(it, S, 1, _col2); mat.uniforms.c.value.copy(_col); mat.uniforms.c2.value.copy(_col2); mat.uniforms.beat.value = S.beat * (it.p.vel != null ? it.p.vel : 1); mat.uniforms.seg.value = it.p.seg || 16; mat.uniforms.k.value = S.master * (0.6 + 0.6 * Math.pow(1 - fract(S.beat), 2)); }, dispose() { mat.dispose(); } };
   }
 });
 
 /* ---------- Láseres ---------- */
-const LASER_COLORS = [['verde', 'Verde'], ['rojo', 'Rojo'], ['azul', 'Azul'], ['rgb', 'RGB (multicolor)'], ['paleta', 'Paleta de la sala'], ['blanco', 'Blanco']];
+const LASER_COLORS = [['verde', 'Verde'], ['rojo', 'Rojo'], ['azul', 'Azul'], ['rgb', 'RGB (multicolor)'], ['paleta', 'Paleta de la sala'], ['blanco', 'Blanco'], ['fijo', 'Color a elegir'], ['dos', 'Dos colores alternos']];
 function laserColor(it, S, i, out) {
   const m = it.p.lc || 'verde';
   if (m === 'verde') return out.setRGB(0.1, 1, 0.15); if (m === 'rojo') return out.setRGB(1, 0.05, 0.05); if (m === 'azul') return out.setRGB(0.15, 0.3, 1); if (m === 'blanco') return out.setRGB(1, 1, 1);
   if (m === 'paleta') return out.set(palColor(S.pal, i + Math.floor(S.beat / 4)));
+  if (m === 'fijo') return out.set(it.p.c1 || '#ff00ff');
+  if (m === 'dos') return out.set((i + Math.floor(S.beat)) % 2 ? (it.p.c2 || '#00ffff') : (it.p.c1 || '#ff00ff'));
   return out.setHSL(fract(i * 0.11 + S.t * 0.1), 1, 0.5);
 }
-const LASER_PATS = [['auto', 'Auto (sigue la música)'], ['abanico', 'Abanico'], ['barrido', 'Barrido'], ['tunel', 'Túnel'], ['ondas', 'Ondas'], ['estrella', 'Estrella'], ['cruzados', 'Cruzados'], ['lluvia', 'Lluvia'], ['techo', 'Techo (por encima)']];
+const LASER_PATS = [['auto', 'Auto (sigue la música)'], ['abanico', 'Abanico'], ['barrido', 'Barrido'], ['tunel', 'Túnel'], ['ondas', 'Ondas'], ['estrella', 'Estrella'], ['cruzados', 'Cruzados'], ['lluvia', 'Lluvia'], ['techo', 'Techo (por encima)'], ['tijera', 'Tijera'], ['espiral', 'Espiral'], ['pulso', 'Abanico que respira'], ['zigzag', 'Zigzag'], ['fijo', 'Abanico quieto']];
 const P_LASER = [
   { k: 'lc', n: 'Color', t: 'sel', o: LASER_COLORS, d: 'verde' },
   { k: 'pat', n: 'Figura', t: 'sel', o: LASER_PATS, d: 'auto' },
@@ -287,11 +289,18 @@ const P_LASER = [
   { k: 'vel', n: 'Velocidad', t: 'range', min: 0.2, max: 3, step: 0.1, d: 1 },
   { k: 'dim', n: 'Intensidad', t: 'range', min: 0, max: 1.5, step: 0.05, d: 1 },
   { k: 'h', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 25, step: 0.5, d: 0 },
-  { k: 'act', n: 'Cuándo se enciende', t: 'sel', o: [['auto', 'Auto (más en el drop)'], ['siempre', 'Siempre'], ['drop', 'Solo en el drop']], d: 'auto' }
+  { k: 'act', n: 'Cuándo se enciende', t: 'sel', o: [['auto', 'Auto (más en el drop)'], ['siempre', 'Siempre'], ['drop', 'Solo en el drop']], d: 'auto' },
+  { k: 'c1', n: 'Color 1', t: 'color', d: '#ff00ff', show: p => p.lc === 'fijo' || p.lc === 'dos' },
+  { k: 'c2', n: 'Color 2', t: 'color', d: '#00ffff', show: p => p.lc === 'dos' },
+  { k: 'aper', n: 'Apertura del abanico', t: 'range', min: 0.2, max: 2.5, step: 0.05, d: 1 },
+  { k: 'incl', n: 'Inclinación', t: 'range', min: -50, max: 50, step: 5, d: 0 },
+  { k: 'gros', n: 'Grosor de los rayos', t: 'range', min: 0.3, max: 4, step: 0.1, d: 1 },
+  { k: 'parp', n: 'Parpadeo', t: 'sel', o: [['no', 'Sin parpadeo'], ['ritmo', 'Al ritmo'], ['rafaga', 'Ráfaga rápida'], ['chase', 'Persecución'], ['aleatorio', 'Aleatorio']], d: 'no' },
+  { k: 'puntos', n: 'Puntos donde impacta', t: 'sel', o: [['si', 'Sí'], ['no', 'No']], d: 'si' }
 ];
 function laserItem(it, ctx, opt) {
   const g = new THREE.Group(), H = mountH(it, ctx, opt.defH || 6) - 0.2;
-  if (!opt.floor) rig(g, it, ctx, H + 0.2, 0.7);
+  if (!opt.floor && !opt.noRig) rig(g, it, ctx, H + 0.2, 0.7);
   const y = opt.floor ? 0.25 : H;
   mesh(new THREE.BoxGeometry(0.55, 0.22, 0.4), M.dark, g, 0, y, 0);
   const ap = glowMat(0x33ff55, 3); mesh(new THREE.PlaneGeometry(0.12, 0.06), ap, g, 0, y, 0.205, false);
@@ -309,11 +318,16 @@ function laserItem(it, ctx, opt) {
       L.begin();
       if (on > 0.01) {
         let pat = it.p.pat || opt.pat || 'auto';
-        const v = it.p.vel || 1, t = S.t * v, b = S.beat * v;
+        const v = it.p.vel || 1, t = S.t * v + (opt.off || 0), b = S.beat * v + (opt.off || 0);
         if (pat === 'auto') pat = S.sec === 'drop' ? ['abanico', 'tunel', 'cruzados', 'estrella'][Math.floor(S.bar / 4) % 4] : S.sec === 'build' ? 'barrido' : S.sec === 'break' ? 'techo' : ['ondas', 'abanico', 'lluvia'][Math.floor(S.bar / 8) % 3];
         const maxL = opt.long ? 400 : (S.box ? 45 : 60);
         for (let i = 0; i < n; i++) {
-          const f = n > 1 ? i / (n - 1) - 0.5 : 0;
+          const f = (n > 1 ? i / (n - 1) - 0.5 : 0) * (it.p.aper || 1);
+          const pp = it.p.parp || 'no';
+          if (pp === 'ritmo' && fract(b) > 0.5) continue;
+          if (pp === 'rafaga' && fract(S.t * 14) > 0.5) continue;
+          if (pp === 'chase' && Math.floor(b * 4) % 4 !== i % 4) continue;
+          if (pp === 'aleatorio' && noise1(S.t * 6 + i * 3.7) < 0.45) continue;
           let pan = 0, tilt = 0.5;  // tilt: 0 abajo, PI/2 horizontal
           switch (pat) {
             case 'abanico': pan = f * 1.6 + 0.25 * Math.sin(t * 1.2); tilt = 1.2 + 0.25 * Math.sin(b * Math.PI / 2); break;
@@ -325,17 +339,24 @@ function laserItem(it, ctx, opt) {
             case 'lluvia': pan = f * 1.5 + Math.sin(t + i) * 0.05; tilt = 0.35 + 0.5 * fract(t * 0.3 + i * 0.37); break;
             case 'techo': pan = f * 1.8; tilt = 1.62 + 0.08 * Math.sin(t * 2 + f * 6); break;
             case 'cielo': pan = f * 1.2 + Math.sin(t * 0.7) * 0.5; tilt = 2.4 + 0.3 * Math.sin(t * 0.9 + f * 4); break;
+            case 'tijera': pan = (i % 2 ? 1 : -1) * f * 1.6 * Math.sin(t * 1.4); tilt = 1.2; break;
+            case 'espiral': { const a = i * 0.6 + t * 2.2; const r = 0.1 + 0.4 * (i / Math.max(1, n - 1)); pan = Math.cos(a) * r * 2; tilt = 1.25 + Math.sin(a) * r; break; }
+            case 'pulso': pan = f * 1.6 * (0.4 + 0.6 * Math.abs(Math.sin(b * Math.PI / 2))); tilt = 1.2; break;
+            case 'zigzag': pan = f * 1.5; tilt = 1.05 + (i % 2 ? 0.3 : -0.1) * Math.sin(t * 3); break;
+            case 'fijo': pan = f * 1.5; tilt = 1.25; break;
+            case 'cono': { pan = (i / n) * TAU + t * 1.2; tilt = (0.3 + 0.2 * Math.sin(b * Math.PI / 4)) * (it.p.aper || 1); break; }
             default: pan = f; tilt = 1.2;
           }
+          tilt += (it.p.incl || 0) * DEG;
           if (opt.floor && tilt < 1.4) tilt = Math.PI - tilt;  // desde el suelo, hacia arriba
           const st = Math.sin(tilt);
           d.set(st * Math.sin(pan), -Math.cos(tilt), st * Math.cos(pan)).applyQuaternion(q);
           let len = maxL; if (d.y < -0.01) len = Math.min(len, (o.y - 0.03) / -d.y); if (S.box) len = Math.min(len, rayBoxExit(o, d, S.box));
           laserColor(it, S, i, _col);
-          L.add(o, d, Math.max(0.3, len), _col, opt.w || 0.03);
+          L.add(o, d, Math.max(0.3, len), _col, (opt.w || 0.03) * (it.p.gros || 1));
         }
       }
-      L.end(on * 1.4);
+      L.end(on * 1.4); L.dots.visible = L.dots.visible && it.p.puntos !== 'no';
     }, dispose() { L.dispose(); }
   };
 }

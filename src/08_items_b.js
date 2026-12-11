@@ -205,13 +205,60 @@ def('led_cube', {
   }
 });
 def('led_col', {
-  cat: 'pantalla', name: 'Columna LED', icon: '🛢️', w: 2, d: 2, block: true, params: [{ k: 'mode', n: 'Contenido', t: 'sel', o: SCREEN_MODES, d: 'auto' }, { k: 'alto', n: 'Altura', t: 'range', min: 2, max: 12, step: 0.5, d: 4 }],
+  cat: 'pantalla', name: 'Columna LED', icon: '🛢️', w: 2, d: 2, block: true, desc: 'Columna de pantalla LED. Puedes escribir un nombre en vertical y animarlo.',
+  params: [{ k: 'txt', n: 'Texto en vertical (vacío = sin texto)', t: 'text', d: '' }, { k: 'anim', n: 'Animación del texto', t: 'sel', o: [['subir', 'Sube sin parar'], ['bajar', 'Baja sin parar'], ['fijo', 'Fijo'], ['latido', 'Late con la música'], ['parpadeo', 'Parpadea al ritmo'], ['letras', 'Letra a letra'], ['escaner', 'Barrido de luz'], ['ola', 'Ola de color'], ['arcoiris', 'Arcoíris'], ['glitch', 'Glitch']], d: 'subir' },
+    { k: 'tcol', n: 'Color del texto', t: 'sel', o: [['paleta', 'Paleta de la sala'], ['fijo', 'Color a elegir'], ['blanco', 'Blanco'], ['arcoiris', 'Arcoíris']], d: 'paleta' }, { k: 'color', n: 'Color', t: 'color', d: '#ff1fd1', show: p => p.tcol === 'fijo' },
+    { k: 'tvel', n: 'Velocidad de la animación', t: 'range', min: 0.1, max: 3, step: 0.1, d: 1 }, { k: 'veces', n: 'Repeticiones alrededor', t: 'range', min: 1, max: 4, step: 1, d: 2 },
+    { k: 'tfondo', n: 'Fondo con texto', t: 'sel', o: [['tenue', 'Vídeo suave'], ['efecto', 'Vídeo a tope'], ['negro', 'Negro']], d: 'tenue' },
+    { k: 'mode', n: 'Vídeo de fondo', t: 'sel', o: SCREEN_MODES, d: 'auto' }, { k: 'alto', n: 'Altura', t: 'range', min: 2, max: 14, step: 0.5, d: 4 }, { k: 'radio', n: 'Grosor', t: 'range', min: 0.3, max: 2, step: 0.05, d: 0.6 }, { k: 'dim', n: 'Brillo', t: 'range', min: 0.2, max: 2, step: 0.1, d: 1 }],
   build(it, ctx) {
-    const g = new THREE.Group(), H = Math.min(it.p.alto || 4, ctx.interior ? ctx.ceil : 99);
-    const s = new Screen(g, 3.5, H, 0, H / 2, 0, it.p.mode || 'auto', new THREE.CylinderGeometry(0.6, 0.6, H, 32, 1, true));
-    s.mat.uniforms.aspect.value = 3.6 / H;
-    mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.1, 32), M.black, g, 0, 0.05, 0); mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.1, 32), M.black, g, 0, H, 0);
-    return { g, update(S) { s.update(S, it); }, dispose() { s.dispose(); } };
+    const g = new THREE.Group(), H = Math.min(it.p.alto || 4, ctx.interior ? ctx.ceil - ctx.base : 99), R = it.p.radio || 0.6; it._w = it._d = Math.ceil(R * 2 + 0.6);
+    const s = new Screen(g, 3.5, H, 0, H / 2, 0, it.p.mode || 'auto', new THREE.CylinderGeometry(R, R, H, 40, 1, true));
+    s.mat.uniforms.aspect.value = TAU * R / H;
+    mesh(new THREE.CylinderGeometry(R + 0.05, R + 0.05, 0.1, 40), M.black, g, 0, 0.05, 0); mesh(new THREE.CylinderGeometry(R + 0.05, R + 0.05, 0.1, 40), M.black, g, 0, H, 0);
+    const txt = (it.p.txt || '').toUpperCase().replace(/\s+/g, ' ').trim().slice(0, 16);
+    let tm = null;
+    if (txt) {
+      const n = txt.length, cv = document.createElement('canvas'); cv.width = 128; cv.height = 128 * n; const x = cv.getContext('2d');
+      x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '900 104px "Arial Black", Arial';
+      for (let i = 0; i < n; i++) x.fillText(txt[i], 64, 128 * i + 68);
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.NoColorSpace; tex.wrapT = THREE.RepeatWrapping;
+      const circ = TAU * R / (it.p.veces || 2), cell = H / n;
+      tm = new THREE.ShaderMaterial({ uniforms: { tx: { value: tex }, t: { value: 0 }, beat: { value: 0 }, m: { value: 0 }, c: { value: new THREE.Color() }, k: { value: 1 }, rep: { value: it.p.veces || 2 }, asp: { value: circ / cell }, n: { value: n }, rb: { value: 0 } }, vertexShader: SCREEN_VERT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+        fragmentShader: `uniform sampler2D tx; uniform float t, beat, m, k, rep, asp, n, rb; uniform vec3 c; varying vec2 vUv;
+        vec3 hue(float h){ return clamp(abs(mod(h*6.0+vec3(0.0,4.0,2.0),6.0)-3.0)-1.0, 0.0, 1.0); }
+        void main(){
+          float u = fract(vUv.x * rep); u = (u - 0.5) * asp * 0.9 + 0.5; if (u < 0.0 || u > 1.0) discard;
+          float v = vUv.y, sc = 0.0;
+          if (m < 0.5) sc = -t*0.15; else if (m < 1.5) sc = t*0.15;
+          float vv = fract(v + sc + (m > 8.5 ? step(0.92, fract(sin(floor(t*12.0)*7.3)*91.0)) * 0.03 : 0.0));
+          float uu = u + (m > 8.5 ? (fract(sin(floor(t*20.0 + vv*30.0)*3.1)*55.0) - 0.5) * 0.08 * step(0.85, fract(t*0.7)) : 0.0);
+          float a = texture2D(tx, vec2(uu, vv)).a;
+          float li = floor((1.0 - vv) * n);
+          float br = 1.0; vec3 col = c;
+          if (m > 2.5 && m < 3.5) br = 0.5 + 1.2 * pow(1.0 - fract(beat), 2.0);
+          else if (m > 3.5 && m < 4.5) br = fract(beat) < 0.5 ? 1.4 : 0.15;
+          else if (m > 4.5 && m < 5.5) br = li <= mod(floor(beat), n + 3.0) ? 1.3 : 0.06;
+          else if (m > 5.5 && m < 6.5) br = 0.35 + 1.4 * smoothstep(0.12, 0.0, abs(fract(t*0.4) - (1.0 - v)));
+          else if (m > 6.5 && m < 7.5) col = mix(c, hue(fract(v*0.8 - t*0.3)), 0.6);
+          if (rb > 0.5 || (m > 7.5 && m < 8.5)) col = hue(fract(li / n + t*0.15));
+          gl_FragColor = vec4(col * a * br * k * 2.4, 1.0);
+        }` });
+      const ov = mesh(new THREE.CylinderGeometry(R + 0.01, R + 0.01, H, 40, 1, true), tm, g, 0, H / 2, 0, false); ov.renderOrder = 6; ov.rotation.y = -Math.PI / (it.p.veces || 2);
+    }
+    const AN = { subir: 0, bajar: 1, fijo: 2, latido: 3, parpadeo: 4, letras: 5, escaner: 6, ola: 7, arcoiris: 8, glitch: 9 };
+    return {
+      g, update(S) {
+        s.update(S, it);
+        if (tm) {
+          const f = it.p.tfondo || 'tenue'; s.mat.uniforms.bright.value *= f === 'negro' ? 0 : f === 'tenue' ? 0.3 : 1;
+          const u = tm.uniforms; u.t.value = S.t * (it.p.tvel || 1); u.beat.value = S.beat; u.m.value = AN[it.p.anim || 'subir'];
+          const tc = it.p.tcol || 'paleta'; u.rb.value = tc === 'arcoiris' ? 1 : 0;
+          if (tc === 'fijo') u.c.value.set(it.p.color || '#ff1fd1'); else if (tc === 'blanco') u.c.value.setRGB(1, 1, 1); else u.c.value.set(palColor(S.pal, Math.floor(S.beat / 4)));
+          u.k.value = (it.p.dim || 1) * S.master;
+        }
+      }, dispose() { s.dispose(); if (tm) { tm.uniforms.tx.value.dispose(); tm.dispose(); } }
+    };
   }
 });
 
