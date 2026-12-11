@@ -31,6 +31,7 @@ const Club = {
     clubNameTex();
     for (const a of data.areas) this.buildArea(a);
     for (const it of data.items) this.buildItem(it);
+    for (const it of data.items) if (ITEMS[it.type] && ITEMS[it.type].autoH && !it.p.alto) this.rebuildItem(it);
     for (const it of data.items) { const o = this.items.get(it.id), d = ITEMS[it.type]; if (o && d && (!d.hang || !o.R.g) && Math.abs(this.baseAt(it.x, it.z, it, it.p.piso) - o.base) > 0.01 && !(d.hang && this.ctxFor(it).interior) && it.p.sobre !== 'suelo') this.rebuildItem(it); }
     this.rebuildWalls();
     this.dirtyPeople = true;
@@ -259,6 +260,7 @@ const Club = {
     return ctx;
   },
   overLevel(x, z, self) { for (const [, o] of this.items) { if (!o.R.levels || o.it === self) continue; const [lx, lz] = this.toLocal(o.it, x, z); const r = o.R.levels[0].rect; if (lx > r[0] - 0.7 && lx < r[2] + 0.7 && lz > r[1] - 0.7 && lz < r[3] + 0.7) return true; } return false; },
+  areaOf(it) { const d = ITEMS[it.type]; if (!d) return 0; const w = it._w || d.w, dd = it._d || d.d; return w * dd; },
   isHost(o) { return o && (o.R.top != null || !!o.R.surf); },
   // piso: 'arriba' = encima de una entreplanta; si no, se queda debajo (pero sí sube a escenarios, tarimas y gradas)
   baseAt(x, z, self, piso) {
@@ -266,6 +268,7 @@ const Club = {
     for (const [, o] of this.items) {
       if (o.it === self || ITEMS[o.it.type].hang) continue;
       if (o.R.levels && piso !== 'arriba') continue;
+      if (self && self.type && this.areaOf(o.it) <= this.areaOf(self)) continue;
       if (o.R.top != null && this.inFootprint(o.it, x, z, 0)) b = Math.max(b, o.base + o.R.top);
       if (o.R.surf) { const [lx, lz] = this.toLocal(o.it, x, z); const h = o.R.surf(lx, lz, 99); if (h != null) b = Math.max(b, o.base + h); }
     }
@@ -309,10 +312,11 @@ const Club = {
   rebuildItem(it) {
     const old = this.items.get(it.id), was = this.isHost(old) ? this.dependents(it) : [];
     this.disposeItem(old); this.items.delete(it.id); const o = this.buildItem(it); this.dirtyPeople = true; if (ITEMS[it.type].door) this.rebuildWalls();
-    if (!this._cascade && (was.length || this.isHost(o))) { this._cascade = true; const set = new Set([...was, ...(this.isHost(o) ? this.dependents(it) : [])]); for (const q of set) if (this.items.has(q.id)) this.rebuildItem(q); this._cascade = false; }
+    if (!this._cascade && (was.length || this.isHost(o))) { this._cascade = true; const set = new Set([...was, ...(this.isHost(o) ? [...this.dependents(it), ...this.stepsNear(it)] : [])]); for (const q of set) if (this.items.has(q.id)) this.rebuildItem(q); this._cascade = false; }
     return o;
   },
-  dependents(host) { return this.data.items.filter(q => q !== host && !(ITEMS[q.type] || {}).hang && this.inFootprint(host, q.x, q.z, 0.3)); },
+  dependents(host) { const A = this.areaOf(host); return this.data.items.filter(q => q !== host && !(ITEMS[q.type] || {}).hang && this.areaOf(q) < A && this.inFootprint(host, q.x, q.z, 0.3)); },
+  stepsNear(host) { return this.data.items.filter(q => q !== host && ITEMS[q.type] && ITEMS[q.type].autoH && Math.hypot(q.x - host.x, q.z - host.z) < Math.max(this.footprint(host)[0], this.footprint(host)[1]) / 2 + 8); },
   onTop(host) { return this.dependents(host).filter(q => { const o = this.items.get(q.id); return o && o.base > 0.01; }); },
   addItem(type, x, z, rot, p) { App.pushUndo();
     const it = { id: this.newId(), type, x, z, rot: rot || 0, p: Object.assign({}, p || {}) };

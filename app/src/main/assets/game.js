@@ -82936,7 +82936,7 @@ function stairs(gb, x, z, w, h, dir) { const n = Math.max(2, Math.round(h / 0.2)
 
 /* ---------- Escenarios ---------- */
 function stageBase(g, W, D, H, it) {
-  const gb = new GB(); bx(gb, 0, H / 2, 0, W, H, D); stairs(gb, -W / 2 + 0.8, D / 2 + 0.01, 1.2, H, 1);
+  const gb = new GB(); bx(gb, 0, H / 2, 0, W, H, D);
   mesh(gb.build(), M.black, g);
   const top = mesh(new THREE.PlaneGeometry(W - 0.05, D - 0.05).rotateX(-Math.PI / 2), std(0x111114, 0.25, 0.4), g, 0, H + 0.005, 0); top.receiveShadow = true;
   return edgeStrip(g, W, H - 0.05, D / 2 + 0.02, it);
@@ -82964,71 +82964,71 @@ function stageLightProxy(it, px) { px = px || { p: {}, idx: 0 }; const p = it.p;
 function stageLaserProxy(it, px) { px = px || { id: it.id, p: { n: 16 } }; const p = it.p; Object.assign(px.p, { lc: p.llc, pat: p.lpat, act: p.lact, vel: p.lvel2, dim: p.ldim2 }); return px; }
 function stripUpd(m, it, S) { fixtureColor(it, S, 0, _col); m.color.copy(_col).multiplyScalar((1 + 2.5 * Math.pow(1 - fract(S.beat), 2)) * S.master); }
 def('stage_s', {
-  cat: 'escenario', name: 'Escenario pequeño', icon: '🎤', w: 8, d: 5, block: true, stage: true, params: [...P_COLOR, { k: 'alto', n: 'Altura', t: 'range', min: 0.3, max: 2, step: 0.1, d: 0.8 }],
-  build(it, ctx) { const g = new THREE.Group(), H = it.p.alto || 0.8; const s = stageBase(g, 8, 5, H, it); return { g, top: H, update(S) { stripUpd(s, it, S); } }; }
+  cat: 'escenario', name: 'Escenario', icon: '🎤', w: 8, d: 5, block: true, stage: true, desc: 'Plataforma de escenario a medida. Sin escalera: añádela tú desde Escenarios → Escalera para escenario.',
+  params: [{ k: 'ancho', n: 'Largo', t: 'range', min: 2, max: 40, step: 0.5, d: 8 }, { k: 'fondo', n: 'Ancho (fondo)', t: 'range', min: 1.5, max: 20, step: 0.5, d: 5 }, { k: 'alto', n: 'Altura', t: 'range', min: 0.2, max: 3, step: 0.1, d: 0.8 }, ...P_COLOR],
+  build(it, ctx) { const g = new THREE.Group(), W = it.p.ancho || 8, D = it.p.fondo || 5, H = it.p.alto || 0.8; it._w = W; it._d = D; const s = stageBase(g, W, D, H, it); return { g, top: H, update(S) { stripUpd(s, it, S); } }; }
 });
 def('stage_l', {
-  cat: 'escenario', name: 'Escenario grande con truss', icon: '🎪', w: 14, d: 8, block: true, stage: true, params: [...P_COLOR, { k: 'alto', n: 'Altura', t: 'range', min: 0.5, max: 2.5, step: 0.1, d: 1.2 }, { k: 'luces', n: 'Luces en el truss', t: 'sel', o: [['si', 'Sí (6 beams)'], ['no', 'No']], d: 'si' }, ...P_STAGE_LIGHTS],
+  cat: 'escenario', name: 'Escenario grande con truss', icon: '🎪', w: 14, d: 8, block: true, stage: true,
+  params: [{ k: 'ancho', n: 'Largo', t: 'range', min: 6, max: 40, step: 0.5, d: 14 }, { k: 'fondo', n: 'Ancho (fondo)', t: 'range', min: 4, max: 20, step: 0.5, d: 8 }, { k: 'alto', n: 'Altura', t: 'range', min: 0.3, max: 3, step: 0.1, d: 1.2 }, ...P_COLOR, { k: 'luces', n: 'Luces en el truss', t: 'sel', o: [['si', 'Sí'], ['no', 'No']], d: 'si' }, ...P_STAGE_LIGHTS],
   build(it, ctx) {
-    const g = new THREE.Group(), H = it.p.alto || 1.2; const s = stageBase(g, 14, 8, H, it);
-    const T = Math.min(ctx.interior ? ctx.ceil - 0.6 : 9, 9) - 0.2;
-    trussMesh(g, [new V3(-6.8, H, 3.6), new V3(-6.8, T, 3.6), new V3(6.8, T, 3.6), new V3(6.8, H, 3.6)], 0.4);
-    trussMesh(g, [new V3(-6.8, H, -3.6), new V3(-6.8, T, -3.6), new V3(6.8, T, -3.6), new V3(6.8, H, -3.6)], 0.4);
-    trussMesh(g, [new V3(-6.8, T, -3.6), new V3(-6.8, T, 3.6)], 0.4); trussMesh(g, [new V3(6.8, T, -3.6), new V3(6.8, T, 3.6)], 0.4);
-    const heads = [];
-    if (it.p.luces !== 'no') for (let i = 0; i < 6; i++) heads.push(new Head(g, -5 + i * 2, T - 0.25, 3.6, { spread: 0.022, soft: 1.3 }));
-    const scr = new Screen(g, 10, Math.min(5, T - H - 1.2), 0, H + 0.6 + Math.min(5, T - H - 1.2) / 2, -3.8, 'auto'); let lp = null;
+    const g = new THREE.Group(), W = it.p.ancho || 14, D = it.p.fondo || 8, H = it.p.alto || 1.2; it._w = W; it._d = D;
+    const s = stageBase(g, W, D, H, it);
+    const T = Math.min(ctx.interior ? ctx.ceil - 0.6 : H + 8, H + 8) - 0.2, X = W / 2 - 0.2, Z = D / 2 - 0.4;
+    trussMesh(g, [new V3(-X, H, Z), new V3(-X, T, Z), new V3(X, T, Z), new V3(X, H, Z)], 0.4);
+    trussMesh(g, [new V3(-X, H, -Z), new V3(-X, T, -Z), new V3(X, T, -Z), new V3(X, H, -Z)], 0.4);
+    trussMesh(g, [new V3(-X, T, -Z), new V3(-X, T, Z)], 0.4); trussMesh(g, [new V3(X, T, -Z), new V3(X, T, Z)], 0.4);
+    const heads = [], nh = Math.max(2, Math.round((W - 3) / 2));
+    if (it.p.luces !== 'no') for (let i = 0; i < nh; i++) heads.push(new Head(g, -(W - 4) / 2 + i * (W - 4) / Math.max(1, nh - 1), T - 0.25, Z, { spread: 0.022, soft: 1.3 }));
+    const sh = Math.min(5, T - H - 1.2), scr = new Screen(g, Math.max(2, W - 4), sh, 0, H + 0.6 + sh / 2, -Z - 0.2, 'auto'); let lp = null;
     return {
       g, top: H, update(S) {
-        stripUpd(s, it, S); scr.update(S, it);
-        lp = stageLightProxy(it, lp);
-        heads.forEach((h, i) => { headMove(lp, S, i, 6, _dir); h.aim(_dir[0], _dir[1]); fixtureColor(lp, S, i, _col); h.render(_col, fxInten(lp, S, i) * 1.2, S); });
+        stripUpd(s, it, S); scr.update(S, it); lp = stageLightProxy(it, lp);
+        heads.forEach((h, i) => { headMove(lp, S, i, nh, _dir); h.aim(_dir[0], _dir[1]); fixtureColor(lp, S, i, _col); h.render(_col, fxInten(lp, S, i) * 1.2, S); });
       }, dispose() { heads.forEach(h => h.dispose()); scr.dispose(); }
     };
   }
 });
 def('stage_mega', {
-  test: 1, desc: 'Escenario de festival con pantallas, 16 cabezas móviles, 2 láseres, CO2 y llamas. Todo se configura abajo. ▶ Probar dispara el CO2 y las llamas.', cat: 'escenario', name: 'Megaescenario festival', icon: '🏟️', w: 26, d: 12, block: true, stage: true, params: [...P_COLOR, { k: 'alto', n: 'Altura', t: 'range', min: 1, max: 3, step: 0.1, d: 1.8 }, { k: 'scr', n: 'Pantallas', t: 'sel', o: SCREEN_MODES, d: 'auto' }, ...P_STAGE_LIGHTS, ...P_STAGE_FX],
+  test: 1, desc: 'Escenario de festival con pantallas, cabezas móviles, 2 láseres, CO2 y llamas. Tamaño y efectos se configuran abajo. ▶ Probar dispara el CO2 y las llamas.', cat: 'escenario', name: 'Megaescenario festival', icon: '🏟️', w: 26, d: 12, block: true, stage: true,
+  params: [{ k: 'ancho', n: 'Largo', t: 'range', min: 16, max: 60, step: 1, d: 26 }, { k: 'fondo', n: 'Ancho (fondo)', t: 'range', min: 8, max: 25, step: 0.5, d: 12 }, { k: 'alto', n: 'Altura', t: 'range', min: 0.5, max: 4, step: 0.1, d: 1.8 }, ...P_COLOR, { k: 'scr', n: 'Pantallas', t: 'sel', o: SCREEN_MODES, d: 'auto' }, ...P_STAGE_LIGHTS, ...P_STAGE_FX],
   build(it, ctx) {
-    const g = new THREE.Group(), H = it.p.alto || 1.8, W = 26, D = 12;
+    const g = new THREE.Group(), H = it.p.alto || 1.8, W = it.p.ancho || 26, D = it.p.fondo || 12; it._w = W; it._d = D;
     const s = stageBase(g, W, D, H, it);
+    const zb = -D / 2 + 0.2, zf = D / 2 - 0.5, X = W / 2 - 0.2;
     // tarima del DJ con cabina
-    const gb = new GB(); bx(gb, 0, H + 0.6, -1.5, 7, 1.2, 4); mesh(gb.build(), M.black, g);
-    const djF = new Screen(g, 4, 1.1, 0, H + 1.85, 0.05, 'eq'); const desk = new GB(); bx(desk, 0, H + 1.75, -0.4, 4, 1.1, 0.8); mesh(desk.build(), M.dark, g);
-    djF.mesh.position.z = 0.02;
-    const TH = Math.min(ctx.interior ? ctx.ceil - 0.5 : 16, 16);
-    // torres LED laterales y pantalla central en arco
+    const djz = -D * 0.12; const gb = new GB(); bx(gb, 0, H + 0.6, djz - 1, 7, 1.2, 4); mesh(gb.build(), M.black, g);
+    const desk = new GB(); bx(desk, 0, H + 1.75, djz + 0.1, 4, 1.1, 0.8); mesh(desk.build(), M.dark, g);
+    const djF = new Screen(g, 4, 1.1, 0, H + 1.85, djz + 0.52, 'eq');
+    const TH = Math.min(ctx.interior ? ctx.ceil - 0.5 : H + 14, H + 14);
     const side = TH - H - 1;
-    const s1 = new Screen(g, 4, side, -11, H + 0.5 + side / 2, -4, it.p.scr || 'auto'), s2 = new Screen(g, 4, side, 11, H + 0.5 + side / 2, -4, it.p.scr || 'auto');
-    const cw = 14, ch = Math.min(7, TH - H - 4);
-    const s3 = new Screen(g, cw, ch, 0, H + 2.6 + ch / 2, -5.5, it.p.scr || 'auto');
+    const s1 = new Screen(g, 4, side, -(W / 2 - 2), H + 0.5 + side / 2, zb + 2, it.p.scr || 'auto'), s2 = new Screen(g, 4, side, W / 2 - 2, H + 0.5 + side / 2, zb + 2, it.p.scr || 'auto');
+    const cw = Math.min(W - 12, 22), ch = Math.min(7, TH - H - 4);
+    const s3 = new Screen(g, Math.max(4, cw), ch, 0, H + 2.6 + ch / 2, zb + 0.3, it.p.scr || 'auto');
     s1.mesh.rotation.y = 0.3; s2.mesh.rotation.y = -0.3; s1.seed = 2; s2.seed = 2; s3.seed = 0;
-    // estructura
-    trussMesh(g, [new V3(-12.8, H, -5.8), new V3(-12.8, TH, -5.8), new V3(12.8, TH, -5.8), new V3(12.8, H, -5.8)], 0.5);
-    trussMesh(g, [new V3(-12.8, H, 5.5), new V3(-12.8, TH, 5.5), new V3(12.8, TH, 5.5), new V3(12.8, H, 5.5)], 0.5);
-    trussMesh(g, [new V3(-12.8, TH, -5.8), new V3(-12.8, TH, 5.5)], 0.5); trussMesh(g, [new V3(12.8, TH, -5.8), new V3(12.8, TH, 5.5)], 0.5);
-    trussMesh(g, [new V3(-12.8, TH * 0.66, 5.5), new V3(12.8, TH * 0.66, 5.5)], 0.4);
-    const heads = [];
-    for (let i = 0; i < 10; i++) heads.push(new Head(g, -11 + i * 22 / 9, TH - 0.3, 5.5, { spread: 0.02, soft: 1.3 }));
-    for (let i = 0; i < 6; i++) heads.push(new Head(g, -10 + i * 4, TH * 0.66 - 0.25, 5.5, { spread: 0.18, soft: 2.4, wash: true }));
-    // láseres en el frente del escenario
+    trussMesh(g, [new V3(-X, H, zb), new V3(-X, TH, zb), new V3(X, TH, zb), new V3(X, H, zb)], 0.5);
+    trussMesh(g, [new V3(-X, H, zf), new V3(-X, TH, zf), new V3(X, TH, zf), new V3(X, H, zf)], 0.5);
+    trussMesh(g, [new V3(-X, TH, zb), new V3(-X, TH, zf)], 0.5); trussMesh(g, [new V3(X, TH, zb), new V3(X, TH, zf)], 0.5);
+    trussMesh(g, [new V3(-X, H + (TH - H) * 0.62, zf), new V3(X, H + (TH - H) * 0.62, zf)], 0.4);
+    const heads = [], nb = Math.max(6, Math.round(W / 2.6)), nw = Math.max(4, Math.round(W / 4.4));
+    for (let i = 0; i < nb; i++) heads.push(new Head(g, -(W - 4) / 2 + i * (W - 4) / (nb - 1), TH - 0.3, zf, { spread: 0.02, soft: 1.3 }));
+    for (let i = 0; i < nw; i++) heads.push(new Head(g, -(W - 6) / 2 + i * (W - 6) / (nw - 1), H + (TH - H) * 0.62 - 0.25, zf, { spread: 0.18, soft: 2.4, wash: true }));
     let lp = null; const lz = stageLaserProxy(it);
-    const lasers = [-9, 9].map(x => { const L = laserItem(lz, { interior: false, ceil: 30 }, { floor: true, n: 16 }); L.g.position.set(x, H, D / 2 - 0.6); g.add(L.g); return L; });
-    // chorros de CO2 y llamas integrados
+    const lasers = [-(W / 2 - 4), W / 2 - 4].map(x => { const L = laserItem(lz, { interior: false, ceil: 30 }, { floor: true, n: 16 }); L.g.position.set(x, H, D / 2 - 0.6); g.add(L.g); return L; });
     const fx = [];
-    for (const x of [-12, -6, 6, 12]) fx.push({ x, k: 'co2' }); for (const x of [-9, -3, 3, 9]) fx.push({ x, k: 'flame' });
+    for (const f of [-0.46, -0.23, 0.23, 0.46]) fx.push({ x: f * W, k: 'co2' }); for (const f of [-0.35, -0.12, 0.12, 0.35]) fx.push({ x: f * W, k: 'flame' });
     const o = new V3();
     return {
-      g, top: H, people: [{ x: 0, y: H + 1.2, z: -0.9, yaw: 0, style: DANCE.dj, shirt: '#111111' }, { x: -8, y: H, z: 3, yaw: 0, style: DANCE.gogo }, { x: 8, y: H, z: 3, yaw: 0, style: DANCE.gogo }],
+      g, top: H, people: [{ x: 0, y: H + 1.2, z: djz - 0.4, yaw: 0, style: DANCE.dj, shirt: '#111111' }, { x: -W * 0.3, y: H, z: D / 2 - 3, yaw: 0, style: DANCE.gogo }, { x: W * 0.3, y: H, z: D / 2 - 3, yaw: 0, style: DANCE.gogo }],
       update(S, dt) {
         stripUpd(s, it, S); djF.update(S, it); s1.update(S, it); s2.update(S, it); s3.update(S, it);
         lp = stageLightProxy(it, lp); stageLaserProxy(it, lz);
-        heads.forEach((h, i) => { const n = i < 10 ? 10 : 6; headMove(lp, S, i < 10 ? i : i - 10, n, _dir); h.aim(_dir[0], _dir[1]); fixtureColor(lp, S, i, _col); h.render(_col, fxInten(lp, S, i) * (i < 10 ? 1.3 : 0.9), S); });
+        heads.forEach((h, i) => { const n = i < nb ? nb : nw; headMove(lp, S, i < nb ? i : i - nb, n, _dir); h.aim(_dir[0], _dir[1]); fixtureColor(lp, S, i, _col); h.render(_col, fxInten(lp, S, i) * (i < nb ? 1.3 : 0.9), S); });
         lasers.forEach(L => L.update(S));
         g.updateWorldMatrix(true, false);
         const c2m = it.p.sco2 || 'drop', fim = it.p.sfire || 'drop';
-        if (c2m !== 'off' && (S.manual.co2 || it._test > 0 || (c2m === 'drop' && S.party && (S.ev.drop || (S.sec === 'drop' && S.ev.bar && S.secI % 8 === 4))))) for (const f of fx) if (f.k === 'co2') { o.set(f.x, H, D / 2 - 0.4).applyMatrix4(g.matrixWorld); Emit.co2(o.x, o.y, o.z, _up); if (f.x === -12) Sound.co2(); }
-        if (fim !== 'off' && (S.manual.flame || (it._test > 0 && it._test--) || (fim === 'drop' && S.party && (S.ev.drop || (S.sec === 'drop' && S.ev.beat && Math.floor(S.beat) % 4 === 0 && S.secI < 8))))) for (const f of fx) if (f.k === 'flame') { f.t = 0.6; if (f.x === -9) Sound.flame(); }
+        if (c2m !== 'off' && (S.manual.co2 || it._test > 0 || (c2m === 'drop' && S.party && (S.ev.drop || (S.sec === 'drop' && S.ev.bar && S.secI % 8 === 4))))) { fx.filter(f => f.k === 'co2').forEach((f, k) => { o.set(f.x, H, D / 2 - 0.4).applyMatrix4(g.matrixWorld); Emit.co2(o.x, o.y, o.z, _up); if (!k) Sound.co2(); }); }
+        if (fim !== 'off' && (S.manual.flame || (it._test > 0 && it._test--) || (fim === 'drop' && S.party && (S.ev.drop || (S.sec === 'drop' && S.ev.beat && Math.floor(S.beat) % 4 === 0 && S.secI < 8))))) { fx.filter(f => f.k === 'flame').forEach((f, k) => { f.t = 0.6; if (!k) Sound.flame(); }); }
         for (const f of fx) if (f.t > 0) { f.t -= dt; o.set(f.x, H, D / 2 - 0.4).applyMatrix4(g.matrixWorld); Emit.flame(o.x, o.y, o.z, 6, 1.3); S.fire = Math.max(S.fire, 1); }
       }, dispose() { heads.forEach(h => h.dispose()); lasers.forEach(L => L.dispose()); [djF, s1, s2, s3].forEach(x => x.dispose()); }
     };
@@ -83038,7 +83038,7 @@ def('dj_booth', {
   cat: 'escenario', name: 'Cabina de DJ', icon: '🎧', w: 4, d: 3, block: true, stage: true, params: [{ k: 'front', n: 'Frontal', t: 'sel', o: [['led', 'Pantalla LED'], ['espejo', 'Espejo'], ['madera', 'Madera']], d: 'led' }, { k: 'alto', n: 'Altura tarima', t: 'range', min: 0, max: 2, step: 0.1, d: 0.6 }],
   build(it, ctx) {
     const g = new THREE.Group(), H = it.p.alto != null ? it.p.alto : 0.6;
-    const gb = new GB(); if (H > 0) { bx(gb, 0, H / 2, 0, 4, H, 3); stairs(gb, -1.4, -1.5, 1, H, -1); } mesh(gb.build(), M.black, g);
+    const gb = new GB(); if (H > 0) bx(gb, 0, H / 2, 0, 4, H, 3); mesh(gb.build(), M.black, g);
     const fr = it.p.front || 'led';
     const deskG = new GB(); bx(deskG, 0, H + 0.5, 0.8, 3.4, 1.0, 0.9); const desk = mesh(deskG.build(), fr === 'madera' ? M.wood : fr === 'espejo' ? M.chrome : M.dark, g);
     let scr = null; if (fr === 'led') scr = new Screen(g, 3.3, 0.9, 0, H + 0.5, 1.26, 'eq');
@@ -83055,25 +83055,25 @@ def('dj_booth', {
   }
 });
 def('catwalk', {
-  cat: 'escenario', name: 'Pasarela', icon: '🛤️', w: 2, d: 10, block: true, stage: true, params: [...P_COLOR, { k: 'len', n: 'Largo', t: 'range', min: 4, max: 24, step: 1, d: 10 }],
+  cat: 'escenario', name: 'Pasarela', icon: '🛤️', w: 2, d: 10, block: true, stage: true, params: [...P_COLOR, { k: 'len', n: 'Largo', t: 'range', min: 2, max: 40, step: 0.5, d: 10 }, { k: 'ancho', n: 'Ancho', t: 'range', min: 1, max: 8, step: 0.5, d: 2 }, { k: 'alto', n: 'Altura', t: 'range', min: 0.2, max: 3, step: 0.1, d: 0.9 }],
   build(it, ctx) {
-    const g = new THREE.Group(), L = it.p.len || 10; it._d = L;
-    const gb = new GB(); bx(gb, 0, 0.45, 0, 2, 0.9, L); mesh(gb.build(), M.black, g);
-    mesh(new THREE.PlaneGeometry(1.95, L).rotateX(-Math.PI / 2), std(0x0a0a0a, 0.15, 0.6), g, 0, 0.905, 0);
+    const g = new THREE.Group(), L = it.p.len || 10, Wc = it.p.ancho || 2, Hc = it.p.alto || 0.9; it._d = L; it._w = Wc;
+    const gb = new GB(); bx(gb, 0, Hc / 2, 0, Wc, Hc, L); mesh(gb.build(), M.black, g);
+    mesh(new THREE.PlaneGeometry(Wc - 0.05, L).rotateX(-Math.PI / 2), std(0x0a0a0a, 0.15, 0.6), g, 0, Hc + 0.005, 0);
     const a = glowMat(0xffffff, 3), b2 = glowMat(0xffffff, 3);
-    mesh(new THREE.BoxGeometry(0.04, 0.04, L), a, g, 1.0, 0.86, 0, false); mesh(new THREE.BoxGeometry(0.04, 0.04, L), b2, g, -1.0, 0.86, 0, false);
-    return { g, top: 0.9, update(S) { fixtureColor(it, S, 0, _col); a.color.copy(_col).multiplyScalar(3 * S.master); fixtureColor(it, S, 1, _col); b2.color.copy(_col).multiplyScalar(3 * S.master); } };
+    mesh(new THREE.BoxGeometry(0.04, 0.04, L), a, g, Wc / 2, Hc - 0.04, 0, false); mesh(new THREE.BoxGeometry(0.04, 0.04, L), b2, g, -Wc / 2, Hc - 0.04, 0, false);
+    return { g, top: Hc, update(S) { fixtureColor(it, S, 0, _col); a.color.copy(_col).multiplyScalar(3 * S.master); fixtureColor(it, S, 1, _col); b2.color.copy(_col).multiplyScalar(3 * S.master); } };
   }
 });
 def('riser', {
-  cat: 'escenario', name: 'Tarima elevada', icon: '⬜', w: 4, d: 4, block: true, params: [{ k: 'size', n: 'Tamaño', t: 'range', min: 2, max: 12, step: 1, d: 4 }, { k: 'alto', n: 'Altura', t: 'range', min: 0.2, max: 1.5, step: 0.1, d: 0.5 }, { k: 'mat', n: 'Acabado', t: 'sel', o: [['negro', 'Negro brillo'], ['madera', 'Madera'], ['led', 'Suelo LED']], d: 'negro' }],
+  cat: 'escenario', name: 'Tarima elevada', icon: '⬜', w: 4, d: 4, block: true, params: [{ k: 'ancho', n: 'Largo', t: 'range', min: 1, max: 30, step: 0.5, d: 4 }, { k: 'fondo', n: 'Ancho (fondo)', t: 'range', min: 1, max: 30, step: 0.5, d: 4 }, { k: 'alto', n: 'Altura', t: 'range', min: 0.1, max: 3, step: 0.1, d: 0.5 }, { k: 'mat', n: 'Acabado', t: 'sel', o: [['negro', 'Negro brillo'], ['madera', 'Madera'], ['led', 'Suelo LED']], d: 'negro' }],
   build(it, ctx) {
-    const g = new THREE.Group(), s = it.p.size || 4, H = it.p.alto || 0.5; it._w = it._d = s;
-    const gb = new GB(); bx(gb, 0, H / 2, 0, s, H, s); mesh(gb.build(), M.black, g);
+    const g = new THREE.Group(), W = it.p.ancho || it.p.size || 4, Dd = it.p.fondo || it.p.size || 4, H = it.p.alto || 0.5; it._w = W; it._d = Dd;
+    const gb = new GB(); bx(gb, 0, H / 2, 0, W, H, Dd); mesh(gb.build(), M.black, g);
     let led = null;
-    if (it.p.mat === 'led') { led = ledFloorMat(s); mesh(new THREE.PlaneGeometry(s, s).rotateX(-Math.PI / 2), led, g, 0, H + 0.01, 0, false); }
-    else mesh(new THREE.PlaneGeometry(s, s).rotateX(-Math.PI / 2), it.p.mat === 'madera' ? M.wood : std(0x0c0c0c, 0.12, 0.5), g, 0, H + 0.005, 0);
-    return { g, top: H, crowd: [{ x0: -s / 2 + 0.4, x1: s / 2 - 0.4, z0: -s / 2 + 0.4, z1: s / 2 - 0.4, y: H, k: 0.6, yaw: null }], update(S) { if (led) ledFloorUpd(led, S); } };
+    if (it.p.mat === 'led') { led = ledFloorMat(Math.max(W, Dd)); mesh(new THREE.PlaneGeometry(W, Dd).rotateX(-Math.PI / 2), led, g, 0, H + 0.01, 0, false); }
+    else mesh(new THREE.PlaneGeometry(W, Dd).rotateX(-Math.PI / 2), it.p.mat === 'madera' ? M.wood : std(0x0c0c0c, 0.12, 0.5), g, 0, H + 0.005, 0);
+    return { g, top: H, crowd: [{ x0: -W / 2 + 0.4, x1: W / 2 - 0.4, z0: -Dd / 2 + 0.4, z1: Dd / 2 - 0.4, y: H, k: 0.6, yaw: null }], update(S) { if (led) ledFloorUpd(led, S); } };
   }
 });
 function ledFloorMat(s) {
@@ -83088,6 +83088,22 @@ function ledFloorMat(s) {
       gl_FragColor = vec4(col, 1.0); }`, fog: false });
 }
 function ledFloorUpd(m, S) { const u = m.uniforms; u.beat.value = S.beat; u.c1.value.set(palColor(S.pal, 0)); u.c2.value.set(palColor(S.pal, 1)); u.c3.value.set(palColor(S.pal, 2)); u.k.value = S.master * (S.party ? 1 : 0.5); u.mode.value = S.sec === 'drop' ? 1 : 0; }
+def('stage_steps', {
+  cat: 'escenario', name: 'Escalera para escenario', icon: '🪜', w: 1.5, d: 3, block: true, autoH: true, desc: 'Colócala pegada a un escenario, tarima o pasarela, con la flecha del holograma mirando hacia fuera. Si la altura está en «auto», sube justo hasta arriba.',
+  params: [{ k: 'ancho', n: 'Ancho', t: 'range', min: 0.8, max: 8, step: 0.1, d: 1.5 }, { k: 'alto', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 4, step: 0.1, d: 0 }, { k: 'bar', n: 'Barandilla', t: 'sel', o: [['si', 'Sí'], ['no', 'No']], d: 'si' }],
+  build(it, ctx) {
+    let H = it.p.alto || 0;
+    if (!H) { const r = it.rot || 0; for (let d = 0.3; d < 8 && !H; d += 0.2) { const h = Club.baseAt(it.x - d * Math.sin(r), it.z - d * Math.cos(r), it); if (h > 0.05) H = h; } H = H || 1; }
+    const Wd = it.p.ancho || 1.5, n = Math.max(2, Math.round(H / 0.19)), L = n * 0.28; it._w = Wd; it._d = L;
+    const g = new THREE.Group(), gb = new GB();
+    for (let i = 0; i < n; i++) { const h = H * (i + 1) / n; bx(gb, 0, h / 2, L / 2 - (i + 0.5) * L / n, Wd, h, L / n); }
+    mesh(gb.build(), M.black, g);
+    const ln = glowMat(0xffffff, 1.5), lg = new GB(); for (let i = 0; i < n; i++) { const h = H * (i + 1) / n; lg.box(new V3(0, h + 0.005, L / 2 - i * L / n - 0.02), AX.x, AX.y, AX.z, Wd, 0.01, 0.03); }
+    mesh(lg.build(), ln, g, 0, 0, 0, false);
+    if (it.p.bar !== 'no') { const rb = new GB(); for (const x of [-Wd / 2 + 0.05, Wd / 2 - 0.05]) { rb.cyl(new V3(x, 0.95, L / 2), new V3(x, H + 0.95, -L / 2), 0.03, 6); rb.cyl(new V3(x, 0, L / 2), new V3(x, 0.95, L / 2), 0.025, 6); rb.cyl(new V3(x, H, -L / 2), new V3(x, H + 0.95, -L / 2), 0.025, 6); } mesh(rb.build(), M.chrome, g); }
+    return { g, surf(lx, lz) { return Math.abs(lx) < Wd / 2 && Math.abs(lz) <= L / 2 ? H * Math.min(1, Math.ceil((L / 2 - lz) / (L / n)) / n) : null; }, update(S) { ln.color.set(palColor(S.pal, 0)).multiplyScalar(1.2 * S.master); } };
+  }
+});
 def('led_floor', {
   cat: 'escenario', name: 'Pista de baile LED', icon: '🟪', w: 8, d: 8, params: [{ k: 'size', n: 'Tamaño', t: 'range', min: 4, max: 24, step: 1, d: 8 }],
   build(it) { const g = new THREE.Group(), s = it.p.size || 8; it._w = it._d = s; const m = ledFloorMat(s); const p = mesh(new THREE.PlaneGeometry(s, s).rotateX(-Math.PI / 2), m, g, 0, 0.02, 0, false); p.renderOrder = 1; return { g, update(S) { ledFloorUpd(m, S); }, dispose() { m.dispose(); } }; }
@@ -83658,6 +83674,7 @@ const Club = {
     clubNameTex();
     for (const a of data.areas) this.buildArea(a);
     for (const it of data.items) this.buildItem(it);
+    for (const it of data.items) if (ITEMS[it.type] && ITEMS[it.type].autoH && !it.p.alto) this.rebuildItem(it);
     for (const it of data.items) { const o = this.items.get(it.id), d = ITEMS[it.type]; if (o && d && (!d.hang || !o.R.g) && Math.abs(this.baseAt(it.x, it.z, it, it.p.piso) - o.base) > 0.01 && !(d.hang && this.ctxFor(it).interior) && it.p.sobre !== 'suelo') this.rebuildItem(it); }
     this.rebuildWalls();
     this.dirtyPeople = true;
@@ -83886,6 +83903,7 @@ const Club = {
     return ctx;
   },
   overLevel(x, z, self) { for (const [, o] of this.items) { if (!o.R.levels || o.it === self) continue; const [lx, lz] = this.toLocal(o.it, x, z); const r = o.R.levels[0].rect; if (lx > r[0] - 0.7 && lx < r[2] + 0.7 && lz > r[1] - 0.7 && lz < r[3] + 0.7) return true; } return false; },
+  areaOf(it) { const d = ITEMS[it.type]; if (!d) return 0; const w = it._w || d.w, dd = it._d || d.d; return w * dd; },
   isHost(o) { return o && (o.R.top != null || !!o.R.surf); },
   // piso: 'arriba' = encima de una entreplanta; si no, se queda debajo (pero sí sube a escenarios, tarimas y gradas)
   baseAt(x, z, self, piso) {
@@ -83893,6 +83911,7 @@ const Club = {
     for (const [, o] of this.items) {
       if (o.it === self || ITEMS[o.it.type].hang) continue;
       if (o.R.levels && piso !== 'arriba') continue;
+      if (self && self.type && this.areaOf(o.it) <= this.areaOf(self)) continue;
       if (o.R.top != null && this.inFootprint(o.it, x, z, 0)) b = Math.max(b, o.base + o.R.top);
       if (o.R.surf) { const [lx, lz] = this.toLocal(o.it, x, z); const h = o.R.surf(lx, lz, 99); if (h != null) b = Math.max(b, o.base + h); }
     }
@@ -83936,10 +83955,11 @@ const Club = {
   rebuildItem(it) {
     const old = this.items.get(it.id), was = this.isHost(old) ? this.dependents(it) : [];
     this.disposeItem(old); this.items.delete(it.id); const o = this.buildItem(it); this.dirtyPeople = true; if (ITEMS[it.type].door) this.rebuildWalls();
-    if (!this._cascade && (was.length || this.isHost(o))) { this._cascade = true; const set = new Set([...was, ...(this.isHost(o) ? this.dependents(it) : [])]); for (const q of set) if (this.items.has(q.id)) this.rebuildItem(q); this._cascade = false; }
+    if (!this._cascade && (was.length || this.isHost(o))) { this._cascade = true; const set = new Set([...was, ...(this.isHost(o) ? [...this.dependents(it), ...this.stepsNear(it)] : [])]); for (const q of set) if (this.items.has(q.id)) this.rebuildItem(q); this._cascade = false; }
     return o;
   },
-  dependents(host) { return this.data.items.filter(q => q !== host && !(ITEMS[q.type] || {}).hang && this.inFootprint(host, q.x, q.z, 0.3)); },
+  dependents(host) { const A = this.areaOf(host); return this.data.items.filter(q => q !== host && !(ITEMS[q.type] || {}).hang && this.areaOf(q) < A && this.inFootprint(host, q.x, q.z, 0.3)); },
+  stepsNear(host) { return this.data.items.filter(q => q !== host && ITEMS[q.type] && ITEMS[q.type].autoH && Math.hypot(q.x - host.x, q.z - host.z) < Math.max(this.footprint(host)[0], this.footprint(host)[1]) / 2 + 8); },
   onTop(host) { return this.dependents(host).filter(q => { const o = this.items.get(q.id); return o && o.base > 0.01; }); },
   addItem(type, x, z, rot, p) { App.pushUndo();
     const it = { id: this.newId(), type, x, z, rot: rot || 0, p: Object.assign({}, p || {}) };
