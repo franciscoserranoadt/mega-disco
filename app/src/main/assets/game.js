@@ -83839,7 +83839,7 @@ def('stage_steps', {
     let leds = [];
     if ((it.p.bar || 'metal') !== 'ninguna') leds = railBuild(g, [[-Wd / 2 + 0.05, 0, L / 2, -Wd / 2 + 0.05, H, -L / 2], [Wd / 2 - 0.05, 0, L / 2, Wd / 2 - 0.05, H, -L / 2]], it.p.bar || 'metal', 0.95);
     return {
-      g, surf(lx, lz) { return Math.abs(lx) < Wd / 2 && Math.abs(lz) <= L / 2 ? H * Math.min(1, Math.ceil((L / 2 - lz) / (L / n)) / n) : null; },
+      g, stepH: H, stepL: L, surf(lx, lz) { return Math.abs(lx) < Wd / 2 && Math.abs(lz) <= L / 2 ? H * Math.min(1, Math.ceil((L / 2 - lz) / (L / n)) / n) : null; },
       update(S) { fixtureColor(it, S, 0, _col); ln.color.copy(_col).multiplyScalar(1.4 * S.master); if (led && led.uniforms) ledFloorUpd(led, S); railColor(leds, it, S, it.p.bar); }
     };
   }
@@ -85762,6 +85762,28 @@ const Agents = {
         this.levels.push({ o, y: o.base + lv.y, rect: lv.rect, sampleLocal: lv.sampleLocal, up, areaId: o.areaId });
       }
     }
+    // escaleras sueltas que bajan a pistas hundidas o a otros niveles: se encadenan
+    const stairs = [];
+    for (const [, o] of Club.items) {
+      if (!o.R.stepH) continue;
+      const H = o.R.stepH, L = o.R.stepL, W = o.R.g.matrixWorld, P = (x, y, z) => { _v.set(x, y, z).applyMatrix4(W); return { x: _v.x, y: _v.y, z: _v.z }; };
+      const out = P(0, H, -L / 2 - 0.9), top = P(0, H, -L / 2 + 0.1), mid = P(0, H / 2, 0), foot = P(0, 0, L / 2 + 0.5), foot2 = P(0, 0, L / 2 + 1.4);
+      if (Math.abs(Club.groundAt(out.x, out.z) - out.y) > 0.25 && Math.abs(Club.baseAt(out.x, out.z) - out.y) > 0.25) continue;   // arriba no hay suelo
+      stairs.push({ o, topY: out.y, footY: foot.y, path: [out, top, mid, foot, foot2], used: false });
+    }
+    const sameLevel = (a, b, y) => { for (let k = 1; k < 6; k++) { const x = lerp(a.x, b.x, k / 6), z = lerp(a.z, b.z, k / 6); if (Math.abs(Club.groundAt(x, z) - y) > 0.08) return false; } return true; };
+    const zoneFrom = (st, chain) => {
+      const y = st.footY, f = st.path[4], o = st.o;
+      return { o, y, up: chain, areaId: o.areaId, world: true, sampleWorld: () => { for (let k = 0; k < 20; k++) { const x = f.x + (Math.random() - 0.5) * 9, z = f.z + (Math.random() - 0.5) * 9; if (Math.abs(Club.groundAt(x, z) - y) < 0.02 && sameLevel(f, { x, z }, y) && !this.occ(x, z, y)) return { x, y, z }; } return { x: f.x, y, z: f.z }; } };
+    };
+    const zones = [];
+    for (const st of stairs) if (Math.abs(st.topY) < 0.2 && st.footY < st.topY - 0.2) { const ch = st.path.map(p => Object.assign({}, p)); ch[0].y = 0; zones.push({ st, chain: ch }); st.used = true; }
+    for (let pass = 0; pass < 5; pass++) for (const st of stairs) {
+      if (st.used || st.footY >= st.topY - 0.2) continue;
+      const z0 = zones.find(z => Math.abs(z.st.footY - st.topY) < 0.15 && sameLevel(z.st.path[4], st.path[0], st.topY));
+      if (z0) { zones.push({ st, chain: [...z0.chain, ...st.path.map(p => Object.assign({}, p))] }); st.used = true; }
+    }
+    for (const z of zones) this.levels.push(zoneFrom(z.st, z.chain));
     const cap = [40, 80, 140, 200][QN()];
     const ground = People.crowd.filter(c => !c.up && !c.cust);
     const M = Math.min(cap, Math.round(ground.length * 0.3));
@@ -85806,6 +85828,7 @@ const Agents = {
     return pts;
   },
   levelPoint(lv) {
+    if (lv.sampleWorld) return lv.sampleWorld();
     if (lv.sampleLocal) {
       for (let k = 0; k < 6; k++) { const s = lv.sampleLocal(Math.random); if (!s) continue; _v.set(s[0], s[1], s[2]).applyMatrix4(lv.o.R.g.matrixWorld); if (!this.occ(_v.x, _v.z, _v.y, lv.o.it)) return { x: _v.x, y: _v.y, z: _v.z }; }
       const e = lv.up[lv.up.length - 1]; return { x: e.x, y: e.y, z: e.z };

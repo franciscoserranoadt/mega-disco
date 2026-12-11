@@ -89,7 +89,7 @@ def('stage_steps', {
     let leds = [];
     if ((it.p.bar || 'metal') !== 'ninguna') leds = railBuild(g, [[-Wd / 2 + 0.05, 0, L / 2, -Wd / 2 + 0.05, H, -L / 2], [Wd / 2 - 0.05, 0, L / 2, Wd / 2 - 0.05, H, -L / 2]], it.p.bar || 'metal', 0.95);
     return {
-      g, surf(lx, lz) { return Math.abs(lx) < Wd / 2 && Math.abs(lz) <= L / 2 ? H * Math.min(1, Math.ceil((L / 2 - lz) / (L / n)) / n) : null; },
+      g, stepH: H, stepL: L, surf(lx, lz) { return Math.abs(lx) < Wd / 2 && Math.abs(lz) <= L / 2 ? H * Math.min(1, Math.ceil((L / 2 - lz) / (L / n)) / n) : null; },
       update(S) { fixtureColor(it, S, 0, _col); ln.color.copy(_col).multiplyScalar(1.4 * S.master); if (led && led.uniforms) ledFloorUpd(led, S); railColor(leds, it, S, it.p.bar); }
     };
   }
