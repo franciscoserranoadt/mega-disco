@@ -20,12 +20,13 @@ const Agents = {
       for (const lv of o.R.levels) {
         if (!lv.up) continue;
         const up = lv.up.map(p => { _v.set(p.x, p.y, p.z).applyMatrix4(o.R.g.matrixWorld); return { x: _v.x, y: _v.y, z: _v.z }; });
-        this.levels.push({ o, y: o.base + lv.y, rect: lv.rect, up, areaId: o.areaId });
+        this.levels.push({ o, y: o.base + lv.y, rect: lv.rect, sampleLocal: lv.sampleLocal, up, areaId: o.areaId });
       }
     }
-    const cap = [30, 60, 110, 170][QN()];
-    const ground = People.crowd.filter(c => !c.up);
-    const M = Math.min(cap, Math.round(ground.length * 0.22));
+    const cap = [40, 80, 140, 200][QN()];
+    const ground = People.crowd.filter(c => !c.up && !c.cust);
+    const M = Math.min(cap, Math.round(ground.length * 0.3));
+    for (const c of People.crowd) if (c.cust) this.list.push({ i: c.i, x: c.x, y: 0, level: -1, z: c.z, yaw: c.yaw, areaId: c.areaId, pool: c.pool, state: 'stay', t: 4 + Math.random() * 40, path: [], speed: 1.0 + Math.random() * 0.4, stuck: 0, goal: { kind: 'poi' } });
     const r = rng(Club.data.items.length * 7 + Club.data.areas.length);
     for (let k = 0; k < M && ground.length; k++) {
       const c = ground.splice(Math.floor(r() * ground.length), 1)[0];
@@ -66,6 +67,10 @@ const Agents = {
     return pts;
   },
   levelPoint(lv) {
+    if (lv.sampleLocal) {
+      for (let k = 0; k < 6; k++) { const s = lv.sampleLocal(Math.random); if (!s) continue; _v.set(s[0], s[1], s[2]).applyMatrix4(lv.o.R.g.matrixWorld); if (!this.occ(_v.x, _v.z, _v.y, lv.o.it)) return { x: _v.x, y: _v.y, z: _v.z }; }
+      const e = lv.up[lv.up.length - 1]; return { x: e.x, y: e.y, z: e.z };
+    }
     const r = lv.rect;
     for (let k = 0; k < 20; k++) { _v.set(r[0] + Math.random() * (r[2] - r[0]), 0, r[1] + Math.random() * (r[3] - r[1])).applyMatrix4(lv.o.R.g.matrixWorld); if (!this.occ(_v.x, _v.z, lv.y, lv.o.it)) return { x: _v.x, y: lv.y, z: _v.z }; }
     _v.set((r[0] + r[2]) / 2, 0, (r[1] + r[3]) / 2).applyMatrix4(lv.o.R.g.matrixWorld); return { x: _v.x, y: lv.y, z: _v.z };
@@ -85,11 +90,11 @@ const Agents = {
     }
     // subir a una entreplanta de esta sala
     const L = this.levels ? this.levels.map((l, k) => [l, k]).filter(([l]) => l.areaId === cur.id) : [];
-    if (L.length && r < 0.22) { const [lv, k] = L[Math.floor(Math.random() * L.length)]; ag.path = [...lv.up, this.levelPoint(lv)]; ag.goal = { kind: 'baile', level: k }; ag.state = 'walk'; return; }
+    if (L.length && r < 0.3) { const [lv, k] = L[Math.floor(Math.random() * L.length)]; ag.path = [...lv.up, this.levelPoint(lv)]; ag.goal = { kind: 'baile', level: k }; ag.state = 'walk'; return; }
     let tgtArea = cur, pt = null, kind = 'baile';
     const hasOut = (Club.openings || []).some(o => o.b === 0);
-    if (r < 0.38) { const st = this.stageNear(cur); pt = this.freePoint(cur, st && Math.random() < 0.7 ? { x: st.x, z: st.z + 6 } : null); }
-    else if (r < 0.6 && this.pois.length) { const P = this.pois.filter(p => p.areaId === cur.id); const L = P.length && Math.random() < 0.7 ? P : this.pois; const p = L[Math.floor(Math.random() * L.length)]; tgtArea = this.area(p.areaId) || cur; pt = { x: p.x + (Math.random() - 0.5) * 0.8, z: p.z + (Math.random() - 0.5) * 0.5, yaw: p.yaw }; kind = 'poi'; }
+    if (r < 0.33) { const st = this.stageNear(cur); pt = this.freePoint(cur, st && Math.random() < 0.7 ? { x: st.x, z: st.z + 6 } : null); }
+    else if (r < 0.66 && this.pois.length) { const P = this.pois.filter(p => p.areaId === cur.id); const L = P.length && Math.random() < 0.7 ? P : this.pois; const p = L[Math.floor(Math.random() * L.length)]; tgtArea = this.area(p.areaId) || cur; pt = { x: p.x + (Math.random() - 0.5) * 0.8, z: p.z + (Math.random() - 0.5) * 0.5, yaw: p.yaw }; kind = 'poi'; }
     else if (r < 0.88 || !hasOut) { tgtArea = A[Math.floor(Math.random() * A.length)]; pt = this.freePoint(tgtArea); }
     else { kind = 'salir'; tgtArea = null; }
     if (kind === 'salir') {

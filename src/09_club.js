@@ -274,7 +274,7 @@ const Club = {
     for (const [, o] of this.items) { if (o.it === it || o.R.top == null) continue; if (this.inFootprint(o.it, it.x, it.z, 0)) ctx.topAt = Math.max(ctx.topAt, o.R.top); }
     return ctx;
   },
-  overLevel(x, z, self) { for (const [, o] of this.items) { if (!o.R.levels || o.it === self) continue; const [lx, lz] = this.toLocal(o.it, x, z); const r = o.R.levels[0].rect; if (lx > r[0] - 0.7 && lx < r[2] + 0.7 && lz > r[1] - 0.7 && lz < r[3] + 0.7) return true; } return false; },
+  overLevel(x, z, self) { for (const [, o] of this.items) { if (!o.R.levels || o.it === self || !o.R.levels[0] || !o.R.levels[0].rect) continue; const [lx, lz] = this.toLocal(o.it, x, z); const r = o.R.levels[0].rect; if (lx > r[0] - 0.7 && lx < r[2] + 0.7 && lz > r[1] - 0.7 && lz < r[3] + 0.7) return true; } return false; },
   areaOf(it) { const d = ITEMS[it.type]; if (!d) return 0; const w = it._w || d.w, dd = it._d || d.d; return w * dd; },
   isHost(o) { return o && (o.R.top != null || !!o.R.surf); },
   // piso: 'arriba' = encima de una entreplanta; si no, se queda debajo (pero sí sube a escenarios, tarimas y gradas)
@@ -287,7 +287,7 @@ const Club = {
     let b = this.groundAt(x, z, self);
     for (const [, o] of this.items) {
       if (o.it === self || ITEMS[o.it.type].hang) continue;
-      if (o.R.levels && piso !== 'arriba') continue;
+      if (o.R.levels && !o.R.pitSurf && piso !== 'arriba') continue;
       if (o.R.pitSurf) continue;
       if (self && self.type && this.areaOf(o.it) <= this.areaOf(self)) continue;
       if (o.R.top != null && this.inFootprint(o.it, x, z, 0)) b = Math.max(b, o.base + o.R.top);
@@ -383,6 +383,7 @@ const Club = {
         const i = People.add(Object.assign({}, p, { x: _v.x, y: _v.y, z: _v.z, yaw: (p.yaw || 0) + (o.it.rot || 0), area: ai }));
         ix.push(i);
         if (p.patrol && i >= 0) People.patrol.push({ i, x: _v.x, z: _v.z, areaId: o.areaId });
+        if (p.cust && i >= 0 && Math.abs(_v.y - (o.base || 0)) < 0.1 && (o.base || 0) === 0) { const ar = this.areaById(o.areaId); People.crowd.push({ i, x: _v.x, z: _v.z, y: 0, yaw: (p.yaw || 0) + (o.it.rot || 0), areaId: o.areaId, pool: movePool(ar ? ar.style : 'house'), cust: true }); }
         if (p.style === DANCE.dj || p.style === DANCE.gogo || p.style === DANCE.aereo || p.style === DANCE.robot && p.glow) perf.push(new V3(_v.x, _v.y + 1.3, _v.z));
       }
       if (o.R.onPeople) o.R.onPeople(ix);

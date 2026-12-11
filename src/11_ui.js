@@ -266,7 +266,7 @@ const UI = {
       for (const a of Club.data.areas) card(a.type === 'interior' ? '🎵' : '🌙', esc(a.name), () => { this.closeDrawer(); App.selectArea(a); });
     } else {
       for (const id in ITEMS) {
-        const d = ITEMS[id]; if (d.cat !== k) continue;
+        const d = ITEMS[id]; if (d.cat !== k || d.hidden) continue;
         const c = el('div', 'card', `<div class="e">${d.icon}</div>${d.name}`, r);
         c.onclick = () => { Sound.click(); this.selCard(c); App.startPlace(id); };
       }

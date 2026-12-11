@@ -38,6 +38,63 @@ def('railing', {
   }
 });
 
+const STEP_MODELS = [['moderna', 'Moderna negra con LED'], ['cristal', 'Cristal iluminado'], ['ledpanel', 'Peldaños LED animados'], ['flotante', 'Peldaños flotantes de metal'], ['marmol', 'Mármol blanco'], ['madera', 'Madera'], ['alfombra', 'Alfombra roja VIP'], ['hormigon', 'Hormigón industrial'], ['suelo', 'Igual que el suelo de la sala']];
+def('stage_steps', {
+  cat: 'escenario', name: 'Escalera', icon: '🪜', w: 1.5, d: 3, block: true, autoH: true,
+  desc: 'Para subir a escenarios, tarimas, pasarelas o bajar a una pista hundida. Arrástrala pegada al borde: se gira sola hacia el desnivel y calcula la altura justa.',
+  params: [{ k: 'modelo', n: 'Modelo', t: 'sel', o: STEP_MODELS, d: 'moderna' }, { k: 'ancho', n: 'Ancho', t: 'range', min: 0.8, max: 12, step: 0.1, d: 1.6 }, { k: 'alto', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 5, step: 0.1, d: 0 },
+    { k: 'bar', n: 'Barandilla', t: 'sel', o: [['ninguna', 'Sin barandilla'], ...RAIL_MODELS], d: 'metal' }, { k: 'lados', n: 'Laterales', t: 'sel', o: [['cerrados', 'Cerrados (macizos)'], ['abiertos', 'Abiertos']], d: 'cerrados' }, { k: 'orient', n: 'Orientación', t: 'sel', o: [['auto', 'Automática (busca el desnivel)'], ['fija', 'Como yo la gire']], d: 'auto' }, ...P_COLOR],
+  build(it, ctx) {
+    const base = ctx.base || 0;
+    // buscar el desnivel más cercano (en las 4 direcciones si es automática)
+    const probe = (rot) => { for (let d = 0.3; d < 7; d += 0.2) { const h = Club.baseAt(it.x - d * Math.sin(rot), it.z - d * Math.cos(rot), it) - base; if (Math.abs(h) > 0.05) return { d, h }; } return null; };
+    let H = it.p.alto || 0;
+    if ((it.p.orient || 'auto') === 'auto') {
+      let best = null; for (let k = 0; k < 4; k++) { const r = (it.rot || 0) + k * Math.PI / 2, p = probe(r); if (p && p.h > 0 && (!best || p.d < best.d)) best = { r, d: p.d, h: p.h }; }
+      if (best) { it.rot = ((best.r % TAU) + TAU) % TAU; if (!H) H = best.h; }
+    }
+    if (!H) { const p = probe(it.rot || 0); H = p && p.h > 0 ? p.h : 1; }
+    const Wd = it.p.ancho || 1.6, n = Math.max(2, Math.round(H / 0.18)), L = n * 0.3; it._w = Wd; it._d = L;
+    const mod = it.p.modelo || 'moderna', g = new THREE.Group();
+    // material de los peldaños
+    let mat, led = null;
+    const area = ctx.area;
+    if (mod === 'suelo' && area) { mat = Club.floorMat(area); if (mat.isShaderMaterial) { led = mat; } }
+    else if (mod === 'cristal') mat = std(0x9ad8ff, 0.05, 0.2, { transparent: true, opacity: 0.55, emissive: 0x2060ff, emissiveIntensity: 0.6 });
+    else if (mod === 'ledpanel') { led = ledFloorMat(1); mat = led; }
+    else if (mod === 'marmol') mat = std(0xffffff, 0.15, 0, { map: Tex.get('stone') });
+    else if (mod === 'madera') mat = M.wood;
+    else if (mod === 'alfombra') mat = std(0x8a0a1a, 0.95, 0);
+    else if (mod === 'hormigon') mat = M.concrete;
+    else if (mod === 'flotante') mat = std(0x30333a, 0.3, 0.9);
+    else mat = std(0x0c0c0f, 0.25, 0.4);
+    const st = new GB(), floating = mod === 'flotante' || mod === 'cristal';
+    for (let i = 0; i < n; i++) {
+      const h = H * (i + 1) / n, z = L / 2 - (i + 0.5) * L / n;
+      if (floating) bx(st, 0, h - 0.04, z, Wd, 0.08, L / n - 0.02);
+      else bx(st, 0, it.p.lados === 'abiertos' ? h - 0.09 : h / 2, z, Wd, it.p.lados === 'abiertos' ? 0.18 : h, L / n);
+    }
+    const sm = mesh(st.build(), mat, g);
+    if (led) { const P = sm.geometry.attributes.position, uv = sm.geometry.attributes.uv; for (let k = 0; k < P.count; k++) uv.setXY(k, P.getX(k) * 2 + 10, P.getZ(k) * 3.3 + 10); }
+    if (floating || it.p.lados === 'abiertos') { // zancas
+      const zc = new GB(); for (const x of floating ? [0] : [-Wd / 2 + 0.05, Wd / 2 - 0.05]) zc.box(new V3(x, H / 2 - 0.12, 0), AX.x, new V3(0, L, H).normalize(), new V3(0, -H, L).normalize(), floating ? 0.25 : 0.1, 0.22, Math.hypot(L, H));
+      mesh(zc.build(), M.dark, g);
+    }
+    // luz en el borde de cada peldaño
+    const ln = glowMat(0xffffff, 1.5), lg = new GB();
+    if (mod !== 'madera' && mod !== 'hormigon') for (let i = 0; i < n; i++) { const h = H * (i + 1) / n; lg.box(new V3(0, h + 0.005, L / 2 - i * L / n - 0.02), AX.x, AX.y, AX.z, Wd * (mod === 'alfombra' ? 0.98 : 1), 0.012, 0.03); }
+    mesh(lg.build(), ln, g, 0, 0, 0, false);
+    if (mod === 'alfombra') { const gb = new GB(); for (let i = 0; i < n; i++) { const h = H * (i + 1) / n; bx(gb, -Wd / 2 + 0.06, h + 0.01, L / 2 - (i + 0.5) * L / n, 0.04, 0.02, L / n); bx(gb, Wd / 2 - 0.06, h + 0.01, L / 2 - (i + 0.5) * L / n, 0.04, 0.02, L / n); } mesh(gb.build(), M.gold, g); }
+    if (it.p.bar === 'si') it.p.bar = 'metal'; if (it.p.bar === 'no') it.p.bar = 'ninguna';
+    let leds = [];
+    if ((it.p.bar || 'metal') !== 'ninguna') leds = railBuild(g, [[-Wd / 2 + 0.05, 0, L / 2, -Wd / 2 + 0.05, H, -L / 2], [Wd / 2 - 0.05, 0, L / 2, Wd / 2 - 0.05, H, -L / 2]], it.p.bar || 'metal', 0.95);
+    return {
+      g, surf(lx, lz) { return Math.abs(lx) < Wd / 2 && Math.abs(lz) <= L / 2 ? H * Math.min(1, Math.ceil((L / 2 - lz) / (L / n)) / n) : null; },
+      update(S) { fixtureColor(it, S, 0, _col); ln.color.copy(_col).multiplyScalar(1.4 * S.master); if (led && led.uniforms) ledFloorUpd(led, S); railColor(leds, it, S, it.p.bar); }
+    };
+  }
+});
+
 /* ---------- Pistas hundidas (como una piscina, con varios niveles hacia abajo) ---------- */
 def('pit', {
   cat: 'escenario', name: 'Pista hundida', icon: '🕳️', w: 12, d: 10, block: true, pit: true,
@@ -153,8 +210,28 @@ def('pit', {
       return base;
     };
     const hole = round ? circ(W / 2 + 0.02, 48) : rectP(W / 2 + 0.02, D / 2 + 0.02);
+    // caminos para que la gente baje por la escalera a cada nivel
+    const levels = [];
+    if (sides.length) for (const sd of sides) {
+      const ext = sd < 2 ? D / 2 : W / 2, P = (u, v, y) => { const [x, z] = sideXf(sd, u, round ? v : v); return { x, y, z }; };
+      const chain = [P(0, -1.2, 0), P(0, 0.05, 0)];
+      for (let j = 0; j < n; j++) {
+        chain.push(P(0, j * t + 0.08, -j * dz), P(0, j * t + Ls + 0.12, -(j + 1) * dz));
+        const y = -(j + 1) * dz, last = j === n - 1, up = chain.map(p => Object.assign({}, p));
+        const sample = (r) => {
+          for (let k = 0; k < 25; k++) {
+            let x, z;
+            if (last) { x = (r() - 0.5) * W; z = (r() - 0.5) * D; }
+            else { const v0 = j * t + Ls + 0.3, v1 = Math.max(v0, (j + 1) * t - 0.35), v = v0 + r() * (v1 - v0), U = (grad ? W / 2 : sd < 2 ? hx(j) : hz(j)) - 0.8, u = (r() - 0.5) * 2 * Math.max(0.3, round ? Math.min(U, 2) : U); [x, z] = sideXf(sd, u, v); }
+            const s = pitSurf(x, z); if (s != null && Math.abs(s - y) < 0.01) return [x, y, z];
+          }
+          return null;
+        };
+        levels.push({ y, up, sampleLocal: sample });
+      }
+    }
     return {
-      g, pitSurf, surf: pitSurf, hole,
+      g, pitSurf, surf: pitSurf, hole, levels,
       crowd: [{ area: round ? Math.PI * W * W / 4 : W * D, k: (it.p.aforo != null ? it.p.aforo : 80) / 100 * 0.9, yawTo: [0, 0], sample(r) { const x = (r() - 0.5) * (W - 0.8), z = (r() - 0.5) * (D - 0.8); const lv = levelAt(x, z); if (lv == null) return null; const s = pitSurf(x, z); if (Math.abs(s - lv) > 0.01) return null; return [x, lv, z]; } }],
       update(S) { fixtureColor(it, S, 0, _col); lm.color.copy(_col).multiplyScalar((0.8 + 2 * Math.pow(1 - fract(S.beat), 2)) * S.master); if (sl === 'led') ledFloorUpd(fm, S); railColor(leds, it, S, bm); },
       dispose() { if (fm.dispose) fm.dispose(); }

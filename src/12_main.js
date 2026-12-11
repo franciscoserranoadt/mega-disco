@@ -208,7 +208,8 @@ const App = {
     if (!this.ghostOk) return UI.toast('⛔ Fuera de la parcela: muévelo dentro');
     const p = this.ghostP, [x, z] = this.snapXZ(p);
     const pp = Object.assign({}, this.placeP); if (ITEMS[this.placeType].hang || !Club.overLevel(x, z)) delete pp.piso;
-    const it = Club.addItem(this.placeType, x, z, this.placeRot, pp);
+    if (ITEMS[this.placeType].autoH && this.ghostAutoRot != null) pp.orient = 'fija';
+    const it = Club.addItem(this.placeType, x, z, this.ghostAutoRot != null ? this.ghostAutoRot : this.placeRot, pp);
     Sound.pop(); vibrate(20); this.lastPlaced = it; UI.refreshTop();
     UI.toast('✅ Colocado · arrastra el holograma para poner otro, o ✕ para terminar', 2600);
     this.ghostKey = null; this.updateGhost();
@@ -216,11 +217,12 @@ const App = {
   // holograma 3D del objeto a colocar (con su altura real)
   buildGhostModel(x, z) {
     if (this.ghostModel) { this.ghost.remove(this.ghostModel); this.ghostModel.traverse(m => { if (m.geometry && m.geometry !== BEAM_GEO && m.geometry !== SPOT_GEO && !Object.values(HEAD_GEO).includes(m.geometry)) m.geometry.dispose(); }); this.ghostModel = null; }
-    const d = ITEMS[this.placeType], it = { id: -1, type: this.placeType, x, z, rot: 0, p: Object.assign({}, this.placeP) };
+    const d = ITEMS[this.placeType], it = { id: -1, type: this.placeType, x, z, rot: this.placeRot, p: Object.assign({}, this.placeP) };
     for (const p of d.params) if (it.p[p.k] === undefined && p.d !== undefined) it.p[p.k] = p.d;
     const ctx = Club.ctxFor(it);
     this.ghostH = d.hang ? mountH(it, ctx, 7) : 0;
     let R; try { R = d.build(it, ctx); } catch (e) { R = { g: new THREE.Group() }; }
+    this.ghostAutoRot = it.rot !== this.placeRot ? it.rot : null; R.g.rotation.y = this.ghostAutoRot != null ? it.rot - this.placeRot : 0;
     try { R.dispose && R.dispose(); } catch (e) { }
     if (!this.holoMat) { this.holoMat = new THREE.MeshBasicMaterial({ color: 0x00ffaa, transparent: true, opacity: 0.4, depthWrite: false, fog: false }); this.holoPts = new THREE.PointsMaterial({ color: 0x00ffaa, size: 0.2, transparent: true, opacity: 0.6, fog: false }); }
     R.g.traverse(m => { if (m.isMesh) { m.material = this.holoMat; m.castShadow = m.receiveShadow = false; } else if (m.isPoints) m.material = this.holoPts; else if (m.isSprite) m.visible = false; });
@@ -252,7 +254,7 @@ const App = {
     const d = ITEMS[this.placeType]; const [x, z] = this.snapXZ(p);
     const ov = !ITEMS[this.placeType].hang && Club.overLevel(x, z);
     if (ov && this.placeP.piso == null) this.placeP.piso = 'arriba';
-    const a = Club.areaAt(x, z), key = (a ? a.id : 0) + '|' + ov + '|' + JSON.stringify(this.placeP);
+    const a = Club.areaAt(x, z), key = (a ? a.id : 0) + '|' + ov + '|' + JSON.stringify(this.placeP) + (ITEMS[this.placeType].autoH ? '|' + x + ',' + z + ',' + this.placeRot : '');
     if (key !== this.ghostKey) { this.ghostKey = key; this.buildGhostModel(x, z); if (this.mode === 'place' && UI.bar.style.display !== 'none') this.placeBar(); }
     const w = d.w, dd = d.d;
     const gctx = Club.ctxFor({ id: -1, type: this.placeType, x, z, p: Object.assign({}, this.placeP, { piso: ov ? this.placeP.piso : undefined }) });

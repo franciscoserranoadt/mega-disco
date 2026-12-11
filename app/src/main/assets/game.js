@@ -83164,22 +83164,6 @@ function ledFloorMat(s) {
       gl_FragColor = vec4(col, 1.0); }`, fog: false });
 }
 function ledFloorUpd(m, S) { const u = m.uniforms; u.beat.value = S.beat; u.c1.value.set(palColor(S.pal, 0)); u.c2.value.set(palColor(S.pal, 1)); u.c3.value.set(palColor(S.pal, 2)); u.k.value = S.master * (S.party ? 1 : 0.5); u.mode.value = S.sec === 'drop' ? 1 : 0; }
-def('stage_steps', {
-  cat: 'escenario', name: 'Escalera para escenario', icon: '🪜', w: 1.5, d: 3, block: true, autoH: true, desc: 'Colócala pegada a un escenario, tarima o pasarela, con la flecha del holograma mirando hacia fuera. Si la altura está en «auto», sube justo hasta arriba.',
-  params: [{ k: 'ancho', n: 'Ancho', t: 'range', min: 0.8, max: 8, step: 0.1, d: 1.5 }, { k: 'alto', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 4, step: 0.1, d: 0 }, { k: 'bar', n: 'Barandilla', t: 'sel', o: [['si', 'Sí'], ['no', 'No']], d: 'si' }],
-  build(it, ctx) {
-    let H = it.p.alto || 0;
-    if (!H) { const r = it.rot || 0; for (let d = 0.3; d < 8 && !H; d += 0.2) { const h = Club.baseAt(it.x - d * Math.sin(r), it.z - d * Math.cos(r), it); if (h > 0.05) H = h; } H = H || 1; }
-    const Wd = it.p.ancho || 1.5, n = Math.max(2, Math.round(H / 0.19)), L = n * 0.28; it._w = Wd; it._d = L;
-    const g = new THREE.Group(), gb = new GB();
-    for (let i = 0; i < n; i++) { const h = H * (i + 1) / n; bx(gb, 0, h / 2, L / 2 - (i + 0.5) * L / n, Wd, h, L / n); }
-    mesh(gb.build(), M.black, g);
-    const ln = glowMat(0xffffff, 1.5), lg = new GB(); for (let i = 0; i < n; i++) { const h = H * (i + 1) / n; lg.box(new V3(0, h + 0.005, L / 2 - i * L / n - 0.02), AX.x, AX.y, AX.z, Wd, 0.01, 0.03); }
-    mesh(lg.build(), ln, g, 0, 0, 0, false);
-    if (it.p.bar !== 'no') { const rb = new GB(); for (const x of [-Wd / 2 + 0.05, Wd / 2 - 0.05]) { rb.cyl(new V3(x, 0.95, L / 2), new V3(x, H + 0.95, -L / 2), 0.03, 6); rb.cyl(new V3(x, 0, L / 2), new V3(x, 0.95, L / 2), 0.025, 6); rb.cyl(new V3(x, H, -L / 2), new V3(x, H + 0.95, -L / 2), 0.025, 6); } mesh(rb.build(), M.chrome, g); }
-    return { g, surf(lx, lz) { return Math.abs(lx) < Wd / 2 && Math.abs(lz) <= L / 2 ? H * Math.min(1, Math.ceil((L / 2 - lz) / (L / n)) / n) : null; }, update(S) { ln.color.set(palColor(S.pal, 0)).multiplyScalar(1.2 * S.master); } };
-  }
-});
 def('led_floor', {
   cat: 'escenario', name: 'Pista de baile LED', icon: '🟪', w: 8, d: 8, params: [{ k: 'size', n: 'Tamaño', t: 'range', min: 4, max: 24, step: 1, d: 8 }],
   build(it) { const g = new THREE.Group(), s = it.p.size || 8; it._w = it._d = s; const m = ledFloorMat(s); const p = mesh(new THREE.PlaneGeometry(s, s).rotateX(-Math.PI / 2), m, g, 0, 0.02, 0, false); p.renderOrder = 1; return { g, update(S) { ledFloorUpd(m, S); }, dispose() { m.dispose(); } }; }
@@ -83428,7 +83412,7 @@ def('bar', { poi: true,
     const bt = new GB(); const r = rng(it.id); for (const y of [1.07, 1.57, 2.07]) bottles(bt, -L / 2 + 0.3, L / 2 - 0.3, y, -0.85, r); mesh(bt.build(), M.bottle, g);
     const ppl = []; const nb = Math.max(1, Math.floor(L / 3.5)); for (let i = 0; i < nb; i++) ppl.push({ x: (i - (nb - 1) / 2) * (L / nb), y: 0, z: -0.2, yaw: 0, style: DANCE.camarero, shirt: '#111111', pants: '#111111' });
     // clientes en la barra
-    const nc = Math.floor(L / 1.1); for (let i = 0; i < nc; i++) if (r() < 0.75) ppl.push({ x: (i - (nc - 1) / 2) * 1.05 + (r() - 0.5) * 0.3, y: 0, z: 1.35 + r() * 0.2, yaw: Math.PI + (r() - 0.5) * 0.6, style: DANCE.charla });
+    const nc = Math.floor(L / 1.1); for (let i = 0; i < nc; i++) if (r() < 0.75) ppl.push({ x: (i - (nc - 1) / 2) * 1.05 + (r() - 0.5) * 0.3, y: 0, z: 1.35 + r() * 0.2, yaw: Math.PI + (r() - 0.5) * 0.6, style: DANCE.charla, cust: true });
     return { g, people: ppl, update(S) { fixtureColor(it, S, 0, _col); strip.color.copy(_col).multiplyScalar(3 * S.master); back.color.copy(_col).multiplyScalar(0.5 + 0.3 * Math.pow(1 - fract(S.beat), 2)); if (scr) scr.update(S, it); }, dispose() { if (scr) scr.dispose(); } };
   }
 });
@@ -83445,7 +83429,7 @@ def('bar_round', { poi: true,
     const back = glowMat(0xffffff, 1); mesh(new THREE.CylinderGeometry(0.93, 0.93, 1.6, 24, 1, true), back, g, 0, 1.9, 0, false);
     if (ctx.interior) { const ro = new GB(); ro.cyl(new V3(0, Math.min(3.2, Hc), 0), new V3(0, Hc, 0), 0.5, 16); mesh(ro.build(), M.dark, g); }
     const ppl = [{ x: 1.6, y: 0, z: 0, yaw: Math.PI / 2, style: DANCE.camarero, shirt: '#111' }, { x: -1.6, y: 0, z: 0, yaw: -Math.PI / 2, style: DANCE.camarero, shirt: '#111' }];
-    const r = rng(it.id + 5); for (let i = 0; i < 14; i++) { if (r() < 0.3) continue; const a = i / 14 * TAU; ppl.push({ x: Math.sin(a) * (R + 0.75), y: 0, z: Math.cos(a) * (R + 0.75), yaw: a + Math.PI, style: DANCE.charla }); }
+    const r = rng(it.id + 5); for (let i = 0; i < 14; i++) { if (r() < 0.3) continue; const a = i / 14 * TAU; ppl.push({ x: Math.sin(a) * (R + 0.75), y: 0, z: Math.cos(a) * (R + 0.75), yaw: a + Math.PI, style: DANCE.charla, cust: true }); }
     return { g, people: ppl, update(S) { fixtureColor(it, S, 0, _col); strip.color.copy(_col).multiplyScalar(3 * S.master); back.color.copy(_col).multiplyScalar(0.6); } };
   }
 });
@@ -83468,7 +83452,7 @@ def('vip', {
   }
 });
 def('sofa', { cat: 'barra', name: 'Sofá chester', icon: '🛋️', w: 3, d: 1, block: true, params: [{ k: 'color', n: 'Color', t: 'color', d: '#3a1d14' }], build(it) { const g = new THREE.Group(), m = std(it.p.color || '#3a1d14', 0.45); const gb = new GB(); bx(gb, 0, 0.22, 0, 2.6, 0.44, 0.9); bx(gb, 0, 0.7, -0.38, 2.6, 0.6, 0.18); bx(gb, -1.25, 0.55, 0, 0.18, 0.35, 0.9); bx(gb, 1.25, 0.55, 0, 0.18, 0.35, 0.9); mesh(gb.build(), m, g); return { g, people: [{ x: -0.6, y: 0, z: 0.05, yaw: 0, style: DANCE.sentado }, { x: 0.6, y: 0, z: 0.05, yaw: 0, style: DANCE.sentado }] }; } });
-def('hightable', { cat: 'barra', name: 'Mesa alta con gente', icon: '🍻', w: 2, d: 2, block: true, params: [], build(it) { const g = new THREE.Group(); const gb = new GB(); gb.cyl(new V3(0, 0, 0), new V3(0, 1.05, 0), 0.05, 8); mesh(gb.build(), M.metal, g); mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.04, 20), M.black, g, 0, 1.07, 0); mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.03, 16), M.metal, g, 0, 0.015, 0); const ppl = []; for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + 0.4; ppl.push({ x: Math.sin(a) * 0.75, y: 0, z: Math.cos(a) * 0.75, yaw: a + Math.PI, style: DANCE.charla }); } return { g, people: ppl }; } });
+def('hightable', { cat: 'barra', name: 'Mesa alta con gente', icon: '🍻', w: 2, d: 2, block: true, params: [], build(it) { const g = new THREE.Group(); const gb = new GB(); gb.cyl(new V3(0, 0, 0), new V3(0, 1.05, 0), 0.05, 8); mesh(gb.build(), M.metal, g); mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.04, 20), M.black, g, 0, 1.07, 0); mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.03, 16), M.metal, g, 0, 0.015, 0); const ppl = []; for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + 0.4; ppl.push({ x: Math.sin(a) * 0.75, y: 0, z: Math.cos(a) * 0.75, yaw: a + Math.PI, style: DANCE.charla, cust: true }); } return { g, people: ppl }; } });
 def('rope', { cat: 'barra', name: 'Cordón VIP', icon: '🎗️', w: 3, d: 1, params: [], build(it) { const g = new THREE.Group(); const gb = new GB(); for (const x of [-1.5, 0, 1.5]) { gb.cyl(new V3(x, 0, 0), new V3(x, 0.95, 0), 0.03, 8); gb.cyl(new V3(x, 0, 0), new V3(x, 0.03, 0), 0.17, 12); } mesh(gb.build(), M.gold, g); for (const [a, b] of [[-1.5, 0], [0, 1.5]]) neonTube(g, [new V3(a, 0.88, 0), new V3((a + b) / 2, 0.62, 0), new V3(b, 0.88, 0)], 0.025, 0x8a0a1a, 0.4); return { g }; } });
 def('cloak', { poi: true, cat: 'barra', name: 'Guardarropa', icon: '🧥', w: 4, d: 2, block: true, params: [], build(it) { const g = new THREE.Group(); mesh(new THREE.BoxGeometry(4, 1.05, 0.5), M.wood, g, 0, 0.52, 0.6); const gb = new GB(); gb.cyl(new V3(-1.8, 1.8, -0.5), new V3(1.8, 1.8, -0.5), 0.02, 6); mesh(gb.build(), M.metal, g); const cl = new GB(); const r = rng(it.id); for (let x = -1.7; x < 1.7; x += 0.18) { cl.box(new V3(x, 1.3, -0.5), AX.x, AX.y, AX.z, 0.08, 0.9, 0.5); } const cm = mesh(cl.build(), std(0x2a2a34, 0.9), g); const sign = mesh(new THREE.PlaneGeometry(2, 0.5), new THREE.MeshBasicMaterial({ map: Tex.text('GUARDARROPA', 512, 128, '900', '#ffffff', true), transparent: true }), g, 0, 2.6, -0.4, false); return { g, people: [{ x: 0, y: 0, z: 0.05, yaw: 0, style: DANCE.charla, shirt: '#111' }] }; } });
 def('wc', { poi: true, cat: 'barra', name: 'Aseos', icon: '🚻', w: 5, d: 4, block: true, params: [], build(it, ctx) { const g = new THREE.Group(), H = Math.min(3, ctx.interior ? ctx.ceil : 3); mesh(new THREE.BoxGeometry(5, H, 4), std(0x22222a, 0.6), g, 0, H / 2, 0); const tiles = Tex.get('tiles'); mesh(new THREE.PlaneGeometry(4.8, H - 0.4), std(0xffffff, 0.3, 0, { map: tiles }), g, 0, H / 2, 2.01); mesh(new THREE.BoxGeometry(1, 2.1, 0.06), std(0x3a2a20, 0.6), g, -1.2, 1.05, 2.03); mesh(new THREE.BoxGeometry(1, 2.1, 0.06), std(0x3a2a20, 0.6), g, 1.2, 1.05, 2.03); mesh(new THREE.PlaneGeometry(2.2, 0.55), new THREE.MeshBasicMaterial({ map: Tex.text('ASEOS 🚻', 512, 128, '900', '#00e5ff', true), transparent: true }), g, 0, H - 0.4, 2.05, false); return { g }; } });
@@ -83528,7 +83512,7 @@ def('sphere', { cat: 'deco', name: 'Esfera luminosa gigante', icon: '🔮', w: 3
 def('truss', { cat: 'estructura', name: 'Estructura truss', icon: '🏗️', w: 6, d: 1, params: [{ k: 'len', n: 'Largo', t: 'range', min: 2, max: 30, step: 1, d: 6 }, { k: 'alto', n: 'Altura', t: 'range', min: 2, max: 20, step: 0.5, d: 6 }, { k: 'forma', n: 'Forma', t: 'sel', o: [['portico', 'Pórtico'], ['torre', 'Torre'], ['horizontal', 'Horizontal colgado']], d: 'portico' }], build(it, ctx) { const g = new THREE.Group(), L = it.p.len || 6, H = it.p.alto || 6, f = it.p.forma || 'portico'; it._w = f === 'torre' ? 1 : L; if (f === 'portico') trussMesh(g, [new V3(-L / 2, 0, 0), new V3(-L / 2, H, 0), new V3(L / 2, H, 0), new V3(L / 2, 0, 0)], 0.4); else if (f === 'torre') trussMesh(g, [new V3(0, 0, 0), new V3(0, H, 0)], 0.4); else { trussMesh(g, [new V3(-L / 2, H, 0), new V3(L / 2, H, 0)], 0.4); if (ctx.interior) { const gb = new GB(); for (const x of [-L / 2, L / 2]) gb.cyl(new V3(x, H, 0), new V3(x, ctx.ceil, 0), 0.015, 4); mesh(gb.build(), M.dark, g); } } return { g }; } });
 def('door', { cat: 'estructura', name: 'Puerta / paso entre salas', icon: '🚪', w: 3, d: 1, door: true, params: [{ k: 'ancho', n: 'Ancho del paso', t: 'range', min: 2, max: 12, step: 1, d: 3 }], build(it) { const g = new THREE.Group(); it._w = it.p.ancho || 3; const m = glowMat(0x00ff66, 2); const s = mesh(new THREE.PlaneGeometry(0.9, 0.3), new THREE.MeshBasicMaterial({ map: Tex.text('SALIDA', 256, 80, '900', '#00ff66', true), transparent: true }), g, 0, 2.7, 0.12, false); return { g }; } });
 def('wall', { cat: 'estructura', name: 'Tabique', icon: '🧱', w: 6, d: 1, block: true, params: [{ k: 'len', n: 'Largo', t: 'range', min: 1, max: 30, step: 1, d: 6 }, { k: 'alto', n: 'Alto', t: 'range', min: 1, max: 12, step: 0.5, d: 3 }, { k: 'mat', n: 'Acabado', t: 'sel', o: [['negro', 'Negro'], ['ladrillo', 'Ladrillo'], ['espejo', 'Espejo'], ['cristal', 'Cristal'], ['led', 'Pantalla LED']], d: 'negro' }], build(it) { const g = new THREE.Group(), L = it.p.len || 6, H = it.p.alto || 3, m = it.p.mat; it._w = L; let scr = null; const mat = m === 'ladrillo' ? std(0xffffff, 0.9, 0, { map: (() => { const t = Tex.get('brick').clone(); t.needsUpdate = true; t.repeat.set(L / 4, H / 4); return t; })() }) : m === 'espejo' ? M.chrome : m === 'cristal' ? M.glass : M.black; mesh(new THREE.BoxGeometry(L, H, 0.2), mat, g, 0, H / 2, 0); if (m === 'led') { scr = new Screen(g, L - 0.1, H - 0.1, 0, H / 2, 0.105, 'auto'); const s2 = new Screen(g, L - 0.1, H - 0.1, 0, H / 2, -0.105, 'auto'); s2.mesh.rotation.y = Math.PI; return { g, update(S) { scr.update(S, it); s2.update(S, it); }, dispose() { scr.dispose(); s2.dispose(); } }; } return { g }; } });
-def('stairs', { cat: 'estructura', name: 'Escalinata', icon: '🪜', w: 4, d: 3, block: true, params: [{ k: 'alto', n: 'Altura', t: 'range', min: 0.4, max: 3, step: 0.2, d: 1.2 }], build(it) { const g = new THREE.Group(), H = it.p.alto || 1.2; const gb = new GB(); const n = Math.round(H / 0.2); for (let i = 0; i < n; i++) bx(gb, 0, (i + 1) * 0.1, -1.5 + (i + 0.5) * 3 / n, 4, (i + 1) * 0.2, 3 / n); mesh(gb.build(), M.stone, g); return { g, top: H }; } });
+def('stairs', { hidden: true, cat: 'estructura', name: 'Escalinata', icon: '🪜', w: 4, d: 3, block: true, params: [{ k: 'alto', n: 'Altura', t: 'range', min: 0.4, max: 3, step: 0.2, d: 1.2 }], build(it) { const g = new THREE.Group(), H = it.p.alto || 1.2; const gb = new GB(); const n = Math.round(H / 0.2); for (let i = 0; i < n; i++) bx(gb, 0, (i + 1) * 0.1, -1.5 + (i + 0.5) * 3 / n, 4, (i + 1) * 0.2, 3 / n); mesh(gb.build(), M.stone, g); return { g, top: H }; } });
 
 /* ---------- Exterior ---------- */
 function palmGeo(r) {
@@ -83736,7 +83720,7 @@ def('cashier', {
     const scr = glowMat(0x40c0ff, 1.5); const sm = mesh(new THREE.PlaneGeometry(0.38, 0.24), scr, g, -0.4, 1.45, 0.05, false); sm.rotation.x = -0.3;
     mesh(new THREE.BoxGeometry(0.1, 0.18, 0.06), M.black, g, 0.5, 1.2, 0.3); mesh(new THREE.PlaneGeometry(0.07, 0.05), glowMat(0x30ff80, 2), g, 0.5, 1.25, 0.335, false);
     mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshBasicMaterial({ map: Tex.text('CAJA', 512, 128, '900', '#ffffff', true), transparent: true }), g, 0, 2.4, -0.2, false);
-    return { g, people: [{ x: 0, y: 0, z: -0.5, yaw: 0, style: DANCE.camarero, shirt: '#222' }, { x: 0.2, y: 0, z: 1.3, yaw: Math.PI, style: DANCE.charla }] };
+    return { g, people: [{ x: 0, y: 0, z: -0.5, yaw: 0, style: DANCE.camarero, shirt: '#222' }, { x: 0.2, y: 0, z: 1.3, yaw: Math.PI, style: DANCE.charla, cust: true }] };
   }
 });
 def('atm', {
@@ -83801,6 +83785,63 @@ def('railing', {
     if (f === 'caja') segs.push([-L / 2, 0, -F / 2, L / 2, 0, -F / 2]);
     const leds = railBuild(g, segs, it.p.modelo || 'cristal', it.p.alto || 1.05);
     return { g, update(S) { railColor(leds, it, S, it.p.modelo); } };
+  }
+});
+
+const STEP_MODELS = [['moderna', 'Moderna negra con LED'], ['cristal', 'Cristal iluminado'], ['ledpanel', 'Peldaños LED animados'], ['flotante', 'Peldaños flotantes de metal'], ['marmol', 'Mármol blanco'], ['madera', 'Madera'], ['alfombra', 'Alfombra roja VIP'], ['hormigon', 'Hormigón industrial'], ['suelo', 'Igual que el suelo de la sala']];
+def('stage_steps', {
+  cat: 'escenario', name: 'Escalera', icon: '🪜', w: 1.5, d: 3, block: true, autoH: true,
+  desc: 'Para subir a escenarios, tarimas, pasarelas o bajar a una pista hundida. Arrástrala pegada al borde: se gira sola hacia el desnivel y calcula la altura justa.',
+  params: [{ k: 'modelo', n: 'Modelo', t: 'sel', o: STEP_MODELS, d: 'moderna' }, { k: 'ancho', n: 'Ancho', t: 'range', min: 0.8, max: 12, step: 0.1, d: 1.6 }, { k: 'alto', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 5, step: 0.1, d: 0 },
+    { k: 'bar', n: 'Barandilla', t: 'sel', o: [['ninguna', 'Sin barandilla'], ...RAIL_MODELS], d: 'metal' }, { k: 'lados', n: 'Laterales', t: 'sel', o: [['cerrados', 'Cerrados (macizos)'], ['abiertos', 'Abiertos']], d: 'cerrados' }, { k: 'orient', n: 'Orientación', t: 'sel', o: [['auto', 'Automática (busca el desnivel)'], ['fija', 'Como yo la gire']], d: 'auto' }, ...P_COLOR],
+  build(it, ctx) {
+    const base = ctx.base || 0;
+    // buscar el desnivel más cercano (en las 4 direcciones si es automática)
+    const probe = (rot) => { for (let d = 0.3; d < 7; d += 0.2) { const h = Club.baseAt(it.x - d * Math.sin(rot), it.z - d * Math.cos(rot), it) - base; if (Math.abs(h) > 0.05) return { d, h }; } return null; };
+    let H = it.p.alto || 0;
+    if ((it.p.orient || 'auto') === 'auto') {
+      let best = null; for (let k = 0; k < 4; k++) { const r = (it.rot || 0) + k * Math.PI / 2, p = probe(r); if (p && p.h > 0 && (!best || p.d < best.d)) best = { r, d: p.d, h: p.h }; }
+      if (best) { it.rot = ((best.r % TAU) + TAU) % TAU; if (!H) H = best.h; }
+    }
+    if (!H) { const p = probe(it.rot || 0); H = p && p.h > 0 ? p.h : 1; }
+    const Wd = it.p.ancho || 1.6, n = Math.max(2, Math.round(H / 0.18)), L = n * 0.3; it._w = Wd; it._d = L;
+    const mod = it.p.modelo || 'moderna', g = new THREE.Group();
+    // material de los peldaños
+    let mat, led = null;
+    const area = ctx.area;
+    if (mod === 'suelo' && area) { mat = Club.floorMat(area); if (mat.isShaderMaterial) { led = mat; } }
+    else if (mod === 'cristal') mat = std(0x9ad8ff, 0.05, 0.2, { transparent: true, opacity: 0.55, emissive: 0x2060ff, emissiveIntensity: 0.6 });
+    else if (mod === 'ledpanel') { led = ledFloorMat(1); mat = led; }
+    else if (mod === 'marmol') mat = std(0xffffff, 0.15, 0, { map: Tex.get('stone') });
+    else if (mod === 'madera') mat = M.wood;
+    else if (mod === 'alfombra') mat = std(0x8a0a1a, 0.95, 0);
+    else if (mod === 'hormigon') mat = M.concrete;
+    else if (mod === 'flotante') mat = std(0x30333a, 0.3, 0.9);
+    else mat = std(0x0c0c0f, 0.25, 0.4);
+    const st = new GB(), floating = mod === 'flotante' || mod === 'cristal';
+    for (let i = 0; i < n; i++) {
+      const h = H * (i + 1) / n, z = L / 2 - (i + 0.5) * L / n;
+      if (floating) bx(st, 0, h - 0.04, z, Wd, 0.08, L / n - 0.02);
+      else bx(st, 0, it.p.lados === 'abiertos' ? h - 0.09 : h / 2, z, Wd, it.p.lados === 'abiertos' ? 0.18 : h, L / n);
+    }
+    const sm = mesh(st.build(), mat, g);
+    if (led) { const P = sm.geometry.attributes.position, uv = sm.geometry.attributes.uv; for (let k = 0; k < P.count; k++) uv.setXY(k, P.getX(k) * 2 + 10, P.getZ(k) * 3.3 + 10); }
+    if (floating || it.p.lados === 'abiertos') { // zancas
+      const zc = new GB(); for (const x of floating ? [0] : [-Wd / 2 + 0.05, Wd / 2 - 0.05]) zc.box(new V3(x, H / 2 - 0.12, 0), AX.x, new V3(0, L, H).normalize(), new V3(0, -H, L).normalize(), floating ? 0.25 : 0.1, 0.22, Math.hypot(L, H));
+      mesh(zc.build(), M.dark, g);
+    }
+    // luz en el borde de cada peldaño
+    const ln = glowMat(0xffffff, 1.5), lg = new GB();
+    if (mod !== 'madera' && mod !== 'hormigon') for (let i = 0; i < n; i++) { const h = H * (i + 1) / n; lg.box(new V3(0, h + 0.005, L / 2 - i * L / n - 0.02), AX.x, AX.y, AX.z, Wd * (mod === 'alfombra' ? 0.98 : 1), 0.012, 0.03); }
+    mesh(lg.build(), ln, g, 0, 0, 0, false);
+    if (mod === 'alfombra') { const gb = new GB(); for (let i = 0; i < n; i++) { const h = H * (i + 1) / n; bx(gb, -Wd / 2 + 0.06, h + 0.01, L / 2 - (i + 0.5) * L / n, 0.04, 0.02, L / n); bx(gb, Wd / 2 - 0.06, h + 0.01, L / 2 - (i + 0.5) * L / n, 0.04, 0.02, L / n); } mesh(gb.build(), M.gold, g); }
+    if (it.p.bar === 'si') it.p.bar = 'metal'; if (it.p.bar === 'no') it.p.bar = 'ninguna';
+    let leds = [];
+    if ((it.p.bar || 'metal') !== 'ninguna') leds = railBuild(g, [[-Wd / 2 + 0.05, 0, L / 2, -Wd / 2 + 0.05, H, -L / 2], [Wd / 2 - 0.05, 0, L / 2, Wd / 2 - 0.05, H, -L / 2]], it.p.bar || 'metal', 0.95);
+    return {
+      g, surf(lx, lz) { return Math.abs(lx) < Wd / 2 && Math.abs(lz) <= L / 2 ? H * Math.min(1, Math.ceil((L / 2 - lz) / (L / n)) / n) : null; },
+      update(S) { fixtureColor(it, S, 0, _col); ln.color.copy(_col).multiplyScalar(1.4 * S.master); if (led && led.uniforms) ledFloorUpd(led, S); railColor(leds, it, S, it.p.bar); }
+    };
   }
 });
 
@@ -83919,8 +83960,28 @@ def('pit', {
       return base;
     };
     const hole = round ? circ(W / 2 + 0.02, 48) : rectP(W / 2 + 0.02, D / 2 + 0.02);
+    // caminos para que la gente baje por la escalera a cada nivel
+    const levels = [];
+    if (sides.length) for (const sd of sides) {
+      const ext = sd < 2 ? D / 2 : W / 2, P = (u, v, y) => { const [x, z] = sideXf(sd, u, round ? v : v); return { x, y, z }; };
+      const chain = [P(0, -1.2, 0), P(0, 0.05, 0)];
+      for (let j = 0; j < n; j++) {
+        chain.push(P(0, j * t + 0.08, -j * dz), P(0, j * t + Ls + 0.12, -(j + 1) * dz));
+        const y = -(j + 1) * dz, last = j === n - 1, up = chain.map(p => Object.assign({}, p));
+        const sample = (r) => {
+          for (let k = 0; k < 25; k++) {
+            let x, z;
+            if (last) { x = (r() - 0.5) * W; z = (r() - 0.5) * D; }
+            else { const v0 = j * t + Ls + 0.3, v1 = Math.max(v0, (j + 1) * t - 0.35), v = v0 + r() * (v1 - v0), U = (grad ? W / 2 : sd < 2 ? hx(j) : hz(j)) - 0.8, u = (r() - 0.5) * 2 * Math.max(0.3, round ? Math.min(U, 2) : U); [x, z] = sideXf(sd, u, v); }
+            const s = pitSurf(x, z); if (s != null && Math.abs(s - y) < 0.01) return [x, y, z];
+          }
+          return null;
+        };
+        levels.push({ y, up, sampleLocal: sample });
+      }
+    }
     return {
-      g, pitSurf, surf: pitSurf, hole,
+      g, pitSurf, surf: pitSurf, hole, levels,
       crowd: [{ area: round ? Math.PI * W * W / 4 : W * D, k: (it.p.aforo != null ? it.p.aforo : 80) / 100 * 0.9, yawTo: [0, 0], sample(r) { const x = (r() - 0.5) * (W - 0.8), z = (r() - 0.5) * (D - 0.8); const lv = levelAt(x, z); if (lv == null) return null; const s = pitSurf(x, z); if (Math.abs(s - lv) > 0.01) return null; return [x, lv, z]; } }],
       update(S) { fixtureColor(it, S, 0, _col); lm.color.copy(_col).multiplyScalar((0.8 + 2 * Math.pow(1 - fract(S.beat), 2)) * S.master); if (sl === 'led') ledFloorUpd(fm, S); railColor(leds, it, S, bm); },
       dispose() { if (fm.dispose) fm.dispose(); }
@@ -84419,7 +84480,7 @@ const Club = {
     for (const [, o] of this.items) { if (o.it === it || o.R.top == null) continue; if (this.inFootprint(o.it, it.x, it.z, 0)) ctx.topAt = Math.max(ctx.topAt, o.R.top); }
     return ctx;
   },
-  overLevel(x, z, self) { for (const [, o] of this.items) { if (!o.R.levels || o.it === self) continue; const [lx, lz] = this.toLocal(o.it, x, z); const r = o.R.levels[0].rect; if (lx > r[0] - 0.7 && lx < r[2] + 0.7 && lz > r[1] - 0.7 && lz < r[3] + 0.7) return true; } return false; },
+  overLevel(x, z, self) { for (const [, o] of this.items) { if (!o.R.levels || o.it === self || !o.R.levels[0] || !o.R.levels[0].rect) continue; const [lx, lz] = this.toLocal(o.it, x, z); const r = o.R.levels[0].rect; if (lx > r[0] - 0.7 && lx < r[2] + 0.7 && lz > r[1] - 0.7 && lz < r[3] + 0.7) return true; } return false; },
   areaOf(it) { const d = ITEMS[it.type]; if (!d) return 0; const w = it._w || d.w, dd = it._d || d.d; return w * dd; },
   isHost(o) { return o && (o.R.top != null || !!o.R.surf); },
   // piso: 'arriba' = encima de una entreplanta; si no, se queda debajo (pero sí sube a escenarios, tarimas y gradas)
@@ -84432,7 +84493,7 @@ const Club = {
     let b = this.groundAt(x, z, self);
     for (const [, o] of this.items) {
       if (o.it === self || ITEMS[o.it.type].hang) continue;
-      if (o.R.levels && piso !== 'arriba') continue;
+      if (o.R.levels && !o.R.pitSurf && piso !== 'arriba') continue;
       if (o.R.pitSurf) continue;
       if (self && self.type && this.areaOf(o.it) <= this.areaOf(self)) continue;
       if (o.R.top != null && this.inFootprint(o.it, x, z, 0)) b = Math.max(b, o.base + o.R.top);
@@ -84528,6 +84589,7 @@ const Club = {
         const i = People.add(Object.assign({}, p, { x: _v.x, y: _v.y, z: _v.z, yaw: (p.yaw || 0) + (o.it.rot || 0), area: ai }));
         ix.push(i);
         if (p.patrol && i >= 0) People.patrol.push({ i, x: _v.x, z: _v.z, areaId: o.areaId });
+        if (p.cust && i >= 0 && Math.abs(_v.y - (o.base || 0)) < 0.1 && (o.base || 0) === 0) { const ar = this.areaById(o.areaId); People.crowd.push({ i, x: _v.x, z: _v.z, y: 0, yaw: (p.yaw || 0) + (o.it.rot || 0), areaId: o.areaId, pool: movePool(ar ? ar.style : 'house'), cust: true }); }
         if (p.style === DANCE.dj || p.style === DANCE.gogo || p.style === DANCE.aereo || p.style === DANCE.robot && p.glow) perf.push(new V3(_v.x, _v.y + 1.3, _v.z));
       }
       if (o.R.onPeople) o.R.onPeople(ix);
@@ -85024,7 +85086,7 @@ const UI = {
       for (const a of Club.data.areas) card(a.type === 'interior' ? '🎵' : '🌙', esc(a.name), () => { this.closeDrawer(); App.selectArea(a); });
     } else {
       for (const id in ITEMS) {
-        const d = ITEMS[id]; if (d.cat !== k) continue;
+        const d = ITEMS[id]; if (d.cat !== k || d.hidden) continue;
         const c = el('div', 'card', `<div class="e">${d.icon}</div>${d.name}`, r);
         c.onclick = () => { Sound.click(); this.selCard(c); App.startPlace(id); };
       }
@@ -85338,7 +85400,8 @@ const App = {
     if (!this.ghostOk) return UI.toast('⛔ Fuera de la parcela: muévelo dentro');
     const p = this.ghostP, [x, z] = this.snapXZ(p);
     const pp = Object.assign({}, this.placeP); if (ITEMS[this.placeType].hang || !Club.overLevel(x, z)) delete pp.piso;
-    const it = Club.addItem(this.placeType, x, z, this.placeRot, pp);
+    if (ITEMS[this.placeType].autoH && this.ghostAutoRot != null) pp.orient = 'fija';
+    const it = Club.addItem(this.placeType, x, z, this.ghostAutoRot != null ? this.ghostAutoRot : this.placeRot, pp);
     Sound.pop(); vibrate(20); this.lastPlaced = it; UI.refreshTop();
     UI.toast('✅ Colocado · arrastra el holograma para poner otro, o ✕ para terminar', 2600);
     this.ghostKey = null; this.updateGhost();
@@ -85346,11 +85409,12 @@ const App = {
   // holograma 3D del objeto a colocar (con su altura real)
   buildGhostModel(x, z) {
     if (this.ghostModel) { this.ghost.remove(this.ghostModel); this.ghostModel.traverse(m => { if (m.geometry && m.geometry !== BEAM_GEO && m.geometry !== SPOT_GEO && !Object.values(HEAD_GEO).includes(m.geometry)) m.geometry.dispose(); }); this.ghostModel = null; }
-    const d = ITEMS[this.placeType], it = { id: -1, type: this.placeType, x, z, rot: 0, p: Object.assign({}, this.placeP) };
+    const d = ITEMS[this.placeType], it = { id: -1, type: this.placeType, x, z, rot: this.placeRot, p: Object.assign({}, this.placeP) };
     for (const p of d.params) if (it.p[p.k] === undefined && p.d !== undefined) it.p[p.k] = p.d;
     const ctx = Club.ctxFor(it);
     this.ghostH = d.hang ? mountH(it, ctx, 7) : 0;
     let R; try { R = d.build(it, ctx); } catch (e) { R = { g: new THREE.Group() }; }
+    this.ghostAutoRot = it.rot !== this.placeRot ? it.rot : null; R.g.rotation.y = this.ghostAutoRot != null ? it.rot - this.placeRot : 0;
     try { R.dispose && R.dispose(); } catch (e) { }
     if (!this.holoMat) { this.holoMat = new THREE.MeshBasicMaterial({ color: 0x00ffaa, transparent: true, opacity: 0.4, depthWrite: false, fog: false }); this.holoPts = new THREE.PointsMaterial({ color: 0x00ffaa, size: 0.2, transparent: true, opacity: 0.6, fog: false }); }
     R.g.traverse(m => { if (m.isMesh) { m.material = this.holoMat; m.castShadow = m.receiveShadow = false; } else if (m.isPoints) m.material = this.holoPts; else if (m.isSprite) m.visible = false; });
@@ -85382,7 +85446,7 @@ const App = {
     const d = ITEMS[this.placeType]; const [x, z] = this.snapXZ(p);
     const ov = !ITEMS[this.placeType].hang && Club.overLevel(x, z);
     if (ov && this.placeP.piso == null) this.placeP.piso = 'arriba';
-    const a = Club.areaAt(x, z), key = (a ? a.id : 0) + '|' + ov + '|' + JSON.stringify(this.placeP);
+    const a = Club.areaAt(x, z), key = (a ? a.id : 0) + '|' + ov + '|' + JSON.stringify(this.placeP) + (ITEMS[this.placeType].autoH ? '|' + x + ',' + z + ',' + this.placeRot : '');
     if (key !== this.ghostKey) { this.ghostKey = key; this.buildGhostModel(x, z); if (this.mode === 'place' && UI.bar.style.display !== 'none') this.placeBar(); }
     const w = d.w, dd = d.d;
     const gctx = Club.ctxFor({ id: -1, type: this.placeType, x, z, p: Object.assign({}, this.placeP, { piso: ov ? this.placeP.piso : undefined }) });
@@ -85695,12 +85759,13 @@ const Agents = {
       for (const lv of o.R.levels) {
         if (!lv.up) continue;
         const up = lv.up.map(p => { _v.set(p.x, p.y, p.z).applyMatrix4(o.R.g.matrixWorld); return { x: _v.x, y: _v.y, z: _v.z }; });
-        this.levels.push({ o, y: o.base + lv.y, rect: lv.rect, up, areaId: o.areaId });
+        this.levels.push({ o, y: o.base + lv.y, rect: lv.rect, sampleLocal: lv.sampleLocal, up, areaId: o.areaId });
       }
     }
-    const cap = [30, 60, 110, 170][QN()];
-    const ground = People.crowd.filter(c => !c.up);
-    const M = Math.min(cap, Math.round(ground.length * 0.22));
+    const cap = [40, 80, 140, 200][QN()];
+    const ground = People.crowd.filter(c => !c.up && !c.cust);
+    const M = Math.min(cap, Math.round(ground.length * 0.3));
+    for (const c of People.crowd) if (c.cust) this.list.push({ i: c.i, x: c.x, y: 0, level: -1, z: c.z, yaw: c.yaw, areaId: c.areaId, pool: c.pool, state: 'stay', t: 4 + Math.random() * 40, path: [], speed: 1.0 + Math.random() * 0.4, stuck: 0, goal: { kind: 'poi' } });
     const r = rng(Club.data.items.length * 7 + Club.data.areas.length);
     for (let k = 0; k < M && ground.length; k++) {
       const c = ground.splice(Math.floor(r() * ground.length), 1)[0];
@@ -85741,6 +85806,10 @@ const Agents = {
     return pts;
   },
   levelPoint(lv) {
+    if (lv.sampleLocal) {
+      for (let k = 0; k < 6; k++) { const s = lv.sampleLocal(Math.random); if (!s) continue; _v.set(s[0], s[1], s[2]).applyMatrix4(lv.o.R.g.matrixWorld); if (!this.occ(_v.x, _v.z, _v.y, lv.o.it)) return { x: _v.x, y: _v.y, z: _v.z }; }
+      const e = lv.up[lv.up.length - 1]; return { x: e.x, y: e.y, z: e.z };
+    }
     const r = lv.rect;
     for (let k = 0; k < 20; k++) { _v.set(r[0] + Math.random() * (r[2] - r[0]), 0, r[1] + Math.random() * (r[3] - r[1])).applyMatrix4(lv.o.R.g.matrixWorld); if (!this.occ(_v.x, _v.z, lv.y, lv.o.it)) return { x: _v.x, y: lv.y, z: _v.z }; }
     _v.set((r[0] + r[2]) / 2, 0, (r[1] + r[3]) / 2).applyMatrix4(lv.o.R.g.matrixWorld); return { x: _v.x, y: lv.y, z: _v.z };
@@ -85760,11 +85829,11 @@ const Agents = {
     }
     // subir a una entreplanta de esta sala
     const L = this.levels ? this.levels.map((l, k) => [l, k]).filter(([l]) => l.areaId === cur.id) : [];
-    if (L.length && r < 0.22) { const [lv, k] = L[Math.floor(Math.random() * L.length)]; ag.path = [...lv.up, this.levelPoint(lv)]; ag.goal = { kind: 'baile', level: k }; ag.state = 'walk'; return; }
+    if (L.length && r < 0.3) { const [lv, k] = L[Math.floor(Math.random() * L.length)]; ag.path = [...lv.up, this.levelPoint(lv)]; ag.goal = { kind: 'baile', level: k }; ag.state = 'walk'; return; }
     let tgtArea = cur, pt = null, kind = 'baile';
     const hasOut = (Club.openings || []).some(o => o.b === 0);
-    if (r < 0.38) { const st = this.stageNear(cur); pt = this.freePoint(cur, st && Math.random() < 0.7 ? { x: st.x, z: st.z + 6 } : null); }
-    else if (r < 0.6 && this.pois.length) { const P = this.pois.filter(p => p.areaId === cur.id); const L = P.length && Math.random() < 0.7 ? P : this.pois; const p = L[Math.floor(Math.random() * L.length)]; tgtArea = this.area(p.areaId) || cur; pt = { x: p.x + (Math.random() - 0.5) * 0.8, z: p.z + (Math.random() - 0.5) * 0.5, yaw: p.yaw }; kind = 'poi'; }
+    if (r < 0.33) { const st = this.stageNear(cur); pt = this.freePoint(cur, st && Math.random() < 0.7 ? { x: st.x, z: st.z + 6 } : null); }
+    else if (r < 0.66 && this.pois.length) { const P = this.pois.filter(p => p.areaId === cur.id); const L = P.length && Math.random() < 0.7 ? P : this.pois; const p = L[Math.floor(Math.random() * L.length)]; tgtArea = this.area(p.areaId) || cur; pt = { x: p.x + (Math.random() - 0.5) * 0.8, z: p.z + (Math.random() - 0.5) * 0.5, yaw: p.yaw }; kind = 'poi'; }
     else if (r < 0.88 || !hasOut) { tgtArea = A[Math.floor(Math.random() * A.length)]; pt = this.freePoint(tgtArea); }
     else { kind = 'salir'; tgtArea = null; }
     if (kind === 'salir') {
