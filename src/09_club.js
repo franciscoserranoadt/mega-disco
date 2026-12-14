@@ -33,7 +33,7 @@ const Club = {
     for (const it of data.items) this.buildItem(it);
     this.rebuildFloors();
     for (const it of data.items) if (ITEMS[it.type] && ITEMS[it.type].autoH && !it.p.alto) this.rebuildItem(it);
-    for (const it of data.items) { const o = this.items.get(it.id), d = ITEMS[it.type]; if (o && d && (!d.hang || !o.R.g) && Math.abs(this.baseAt(it.x, it.z, it, it.p.piso) - o.base) > 0.01 && !(d.hang && this.ctxFor(it).interior) && it.p.sobre !== 'suelo') this.rebuildItem(it); }
+    for (const it of data.items) { const o = this.items.get(it.id), d = ITEMS[it.type]; if (o && d && (!d.hang || !o.R.g) && Math.abs(this.itemBase(it) - o.base) > 0.01 && !(d.hang && this.ctxFor(it).interior) && it.p.sobre !== 'suelo') this.rebuildItem(it); }
     this.railPass();
     this.rebuildWalls();
     this.dirtyPeople = true;
@@ -270,7 +270,7 @@ const Club = {
   ctxFor(it) {
     const a = this.areaAt(it.x, it.z);
     const ctx = { area: a, interior: !!(a && a.type === 'interior'), ceil: a && a.type === 'interior' ? a.h : 30, topAt: 0, base: 0 };
-    const d = ITEMS[it.type]; if (!d.hang || !ctx.interior) ctx.base = it.p && it.p.sobre === 'suelo' ? 0 : this.baseAt(it.x, it.z, it, it.p && it.p.piso);
+    const d = ITEMS[it.type]; if (!d.hang || !ctx.interior) ctx.base = it.p && it.p.sobre === 'suelo' ? 0 : this.itemBase(it);
     // altura de lo que haya debajo (escenario, tarima…)
     for (const [, o] of this.items) { if (o.it === it || o.R.top == null) continue; if (this.inFootprint(o.it, it.x, it.z, 0)) ctx.topAt = Math.max(ctx.topAt, o.R.top); }
     return ctx;
@@ -295,6 +295,14 @@ const Club = {
       if (o.R.surf) { const [lx, lz] = this.toLocal(o.it, x, z); const h = o.R.surf(lx, lz, 99); if (h != null) b = Math.max(b, o.base + h); }
     }
     return b;
+  },
+  // barandillas en el borde de un desnivel: se quedan en el nivel de arriba (o abajo si se pide)
+  itemBase(it) {
+    const d = ITEMS[it.type], b = this.baseAt(it.x, it.z, it, it.p && it.p.piso);
+    if (!d || !d.edge) return b;
+    const r = it.rot || 0, px = Math.sin(r), pz = Math.cos(r), hs = [b];
+    for (const k of [-0.45, 0.45]) hs.push(this.baseAt(it.x + px * k, it.z + pz * k, it, it.p && it.p.piso));
+    return (it.p.nivel || 'arriba') === 'abajo' ? Math.min(...hs) : Math.max(...hs);
   },
   footprint(it) { const d = ITEMS[it.type]; return [it._w || d.w, it._d || d.d]; },
   toLocal(it, x, z) { const dx = x - it.x, dz = z - it.z, c = Math.cos(-it.rot || 0), s = Math.sin(-it.rot || 0); return [dx * c + dz * s, -dx * s + dz * c]; },
@@ -336,6 +344,7 @@ const Club = {
     this.disposeItem(old); this.items.delete(it.id); const o = this.buildItem(it); this.dirtyPeople = true; if (ITEMS[it.type].door) this.rebuildWalls(); if (ITEMS[it.type].pit) this.rebuildFloors();
     if (!this._cascade && (was.length || this.isHost(o))) { this._cascade = true; const set = new Set([...was, ...(this.isHost(o) ? [...this.dependents(it), ...this.stepsNear(it)] : [])]); for (const q of set) if (this.items.has(q.id)) this.rebuildItem(q); this._cascade = false; }
     if (it.type === 'stage_steps' && !this._cascade) this.railPass(it);
+    if (it.type === 'railing') this.railJoinPass(it);
     return o;
   },
   // al poner, mover o cambiar una escalera, las barandillas cercanas abren o cierran su hueco
@@ -343,6 +352,11 @@ const Club = {
     if (this._railPass) return; this._railPass = true;
     for (const q of this.data.items.slice()) { const o = this.items.get(q.id); if (!o || !o.R.railCut || q === stair) continue; if (stair && Math.hypot(q.x - stair.x, q.z - stair.z) > Math.max(...this.footprint(q)) / 2 + 8) continue; this.rebuildItem(q); }
     this._railPass = false;
+  },
+  railJoinPass(rail) {
+    if (this._joinPass) return; this._joinPass = true;
+    for (const q of this.data.items.slice()) if (q.type === 'railing' && q !== rail && this.items.has(q.id) && Math.hypot(q.x - rail.x, q.z - rail.z) < (q.p.len || 4) / 2 + (rail.p.len || 4) / 2 + Math.max(q.p.fondo || 3, rail.p.fondo || 3) + 6) this.rebuildItem(q);
+    this._joinPass = false;
   },
   dependents(host) { const A = this.areaOf(host); return this.data.items.filter(q => q !== host && !(ITEMS[q.type] || {}).hang && this.areaOf(q) < A && this.inFootprint(host, q.x, q.z, 0.3)); },
   stepsNear(host) { return this.data.items.filter(q => q !== host && ITEMS[q.type] && ITEMS[q.type].autoH && Math.hypot(q.x - host.x, q.z - host.z) < Math.max(this.footprint(host)[0], this.footprint(host)[1]) / 2 + 8); },
@@ -354,6 +368,7 @@ const Club = {
     // lo que esté encima (bailarines en escenario) se reajusta
     if (this.isHost(o)) { this._cascade = true; for (const q of this.dependents(it)) this.rebuildItem(q); this._cascade = false; }
     if (type === 'stage_steps') this.railPass(it);
+    if (type === 'railing') this.railJoinPass(it);
     return it;
   },
   removeItem(it) { App.pushUndo(); const deps = this.isHost(this.items.get(it.id)) ? this.dependents(it) : [];
@@ -363,6 +378,7 @@ const Club = {
     if (ITEMS[it.type].pit) this.rebuildFloors();
     for (const q of deps) if (this.items.has(q.id)) this.rebuildItem(q);
     if (it.type === 'stage_steps') this.railPass(it);
+    if (it.type === 'railing') this.railJoinPass(it);
   },
   moveItem(it, x, z) {
     const o = this.items.get(it.id);
@@ -467,6 +483,7 @@ const Club = {
     for (const [, o] of this.items) {
       const d = ITEMS[o.it.type]; if (d.block || d.stage) blocks.push({ it: o.it, y: o.base, pit: !!d.pit });
       if (o.R.blocks) for (const b of o.R.blocks) rects.push({ it: o.it, b, y: o.base });
+      if (o.R.railBlocks) for (const b of o.R.railBlocks) rects.push({ it: o.it, b, y: o.base, rail: true });
     }
     return (x, z, y, ignore) => {
       y = y || 0;

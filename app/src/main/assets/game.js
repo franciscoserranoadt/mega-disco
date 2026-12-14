@@ -83793,18 +83793,56 @@ function stairCut(it, segs) {
   return out;
 }
 function railColor(leds, it, S, model) { if (!leds.length || model === 'cuerda') return; fixtureColor(it, S, 0, _col); for (const m of leds) m.color.copy(_col).multiplyScalar(2.2 * S.master); }
+function railSegs(it) {
+  const L = it.p.len || 4, F = it.p.fondo || 3, f = it.p.forma || 'recta';
+  const z0 = f === 'recta' ? 0 : F / 2, dn = f === 'recta' ? (it.p.desn || 0) : 0, segs = [[-L / 2, 0, z0, L / 2, dn, z0]];
+  if (f !== 'recta') segs.push([-L / 2, 0, z0, -L / 2, 0, -F / 2]);
+  if (f === 'u' || f === 'caja') segs.push([L / 2, 0, z0, L / 2, 0, -F / 2]);
+  if (f === 'caja') segs.push([-L / 2, 0, -F / 2, L / 2, 0, -F / 2]);
+  return segs;
+}
+// extremos sueltos de una barandilla en el mundo: [{seg, end(3|0), p:[x,z], q:[x,z] (el otro extremo del tramo)}]
+function railEnds(it) {
+  const segs = railSegs(it), r = it.rot || 0, c = Math.cos(r), s = Math.sin(r), W = (x, z) => [it.x + x * c + z * s, it.z - x * s + z * c];
+  const key = (x, z) => x.toFixed(2) + ',' + z.toFixed(2), cnt = new Map();
+  for (const g of segs) for (const k of [key(g[0], g[2]), key(g[3], g[5])]) cnt.set(k, (cnt.get(k) || 0) + 1);
+  const out = [];
+  segs.forEach((g, i) => { if (cnt.get(key(g[3], g[5])) === 1) out.push({ i, e: 3, p: W(g[3], g[5]), q: W(g[0], g[2]) }); if (cnt.get(key(g[0], g[2])) === 1) out.push({ i, e: 0, p: W(g[0], g[2]), q: W(g[3], g[5]) }); });
+  return out;
+}
+// une las esquinas: si el extremo de otra barandilla está cerca, las dos se alargan hasta cruzarse
+function railJoin(it, segs) {
+  if (typeof Club === 'undefined' || !Club.data || !Club.data.items) return;
+  const others = Club.data.items.filter(q => q.type === 'railing' && q !== it && Math.hypot(q.x - it.x, q.z - it.z) < (q.p.len || 4) / 2 + (it.p.len || 4) / 2 + Math.max(q.p.fondo || 3, it.p.fondo || 3) + 1.5);
+  if (!others.length) return;
+  const mine = railEnds(it);
+  for (const m of mine) {
+    let best = null, bd = 0.9;
+    for (const q of others) for (const o of railEnds(q)) {
+      const dE = Math.hypot(m.p[0] - o.p[0], m.p[1] - o.p[1]); if (dE > 1.2) continue;
+      const ax = m.p[0] - m.q[0], az = m.p[1] - m.q[1], bx2 = o.p[0] - o.q[0], bz = o.p[1] - o.q[1], cr = ax * bz - az * bx2;
+      let I;
+      if (Math.abs(cr) < 1e-3 * Math.hypot(ax, az) * Math.hypot(bx2, bz)) { if (dE > 0.8) continue; I = [(m.p[0] + o.p[0]) / 2, (m.p[1] + o.p[1]) / 2]; }   // en línea: se juntan a mitad
+      else { const t = ((o.q[0] - m.q[0]) * bz - (o.q[1] - m.q[1]) * bx2) / cr; I = [m.q[0] + ax * t, m.q[1] + az * t]; }
+      const d1 = Math.hypot(I[0] - m.p[0], I[1] - m.p[1]), d2 = Math.hypot(I[0] - o.p[0], I[1] - o.p[1]);
+      if (Math.max(d1, d2) < bd) { bd = Math.max(d1, d2); best = I; }
+    }
+    if (best) { const [lx, lz] = Club.toLocal(it, best[0], best[1]), g = segs[m.i]; g[m.e] = lx; g[m.e + 2] = lz; }
+  }
+}
 def('railing', {
-  cat: 'estructura', name: 'Barandilla', icon: '🚧', w: 4, d: 1, desc: 'Barandilla para bordes de pistas hundidas, escenarios, tarimas o para separar zonas. Si la pones encima de algo, se coloca a su altura.',
-  params: [{ k: 'modelo', n: 'Modelo', t: 'sel', o: RAIL_MODELS, d: 'cristal' }, { k: 'len', n: 'Largo', t: 'range', min: 0.3, max: 30, step: 0.1, d: 4 }, { k: 'desn', n: 'Inclinación (sube de un extremo a otro, para ponerla junto a una escalera)', t: 'range', min: -5, max: 5, step: 0.05, d: 0, show: p => !p.forma || p.forma === 'recta' }, { k: 'hueco', n: 'Hueco automático en las escaleras', t: 'sel', o: [['si', 'Sí, se abre sola'], ['no', 'No, continua']], d: 'si' }, { k: 'alto', n: 'Altura', t: 'range', min: 0.6, max: 1.6, step: 0.05, d: 1.05 }, { k: 'forma', n: 'Forma', t: 'sel', o: [['recta', 'Recta'], ['l', 'En L (esquina)'], ['u', 'En U'], ['caja', 'Cerrada (4 lados)']], d: 'recta' }, { k: 'fondo', n: 'Fondo (L, U y cerrada)', t: 'range', min: 0.5, max: 20, step: 0.5, d: 3, show: p => p.forma && p.forma !== 'recta' }, ...P_COLOR],
+  cat: 'estructura', name: 'Barandilla', icon: '🚧', w: 4, d: 1, desc: 'Barandilla para bordes de pistas hundidas, escenarios, tarimas o para separar zonas. Ponla justo encima del borde: se queda en el nivel de arriba. Si acercas el extremo de otra barandilla, las esquinas se unen solas. La gente no la atraviesa.',
+  params: [{ k: 'modelo', n: 'Modelo', t: 'sel', o: RAIL_MODELS, d: 'cristal' }, { k: 'len', n: 'Largo', t: 'range', min: 0.3, max: 30, step: 0.1, d: 4 }, { k: 'desn', n: 'Inclinación (sube de un extremo a otro, para ponerla junto a una escalera)', t: 'range', min: -5, max: 5, step: 0.05, d: 0, show: p => !p.forma || p.forma === 'recta' }, { k: 'nivel', n: 'En un borde, ponerla', t: 'sel', o: [['arriba', 'En el nivel de arriba'], ['abajo', 'En el nivel de abajo']], d: 'arriba' }, { k: 'hueco', n: 'Hueco automático en las escaleras', t: 'sel', o: [['si', 'Sí, se abre sola'], ['no', 'No, continua']], d: 'si' }, { k: 'alto', n: 'Altura', t: 'range', min: 0.6, max: 1.6, step: 0.05, d: 1.05 }, { k: 'forma', n: 'Forma', t: 'sel', o: [['recta', 'Recta'], ['l', 'En L (esquina)'], ['u', 'En U'], ['caja', 'Cerrada (4 lados)']], d: 'recta' }, { k: 'fondo', n: 'Fondo (L, U y cerrada)', t: 'range', min: 0.5, max: 20, step: 0.5, d: 3, show: p => p.forma && p.forma !== 'recta' }, ...P_COLOR],
+  edge: true,
   build(it) {
     const g = new THREE.Group(), L = it.p.len || 4, F = it.p.fondo || 3, f = it.p.forma || 'recta'; it._w = L; it._d = f === 'recta' ? 1 : F;
-    const z0 = f === 'recta' ? 0 : F / 2, dn = f === 'recta' ? (it.p.desn || 0) : 0; let segs = [[-L / 2, 0, z0, L / 2, dn, z0]];
-    if (f !== 'recta') segs.push([-L / 2, 0, z0, -L / 2, 0, -F / 2]);
-    if (f === 'u' || f === 'caja') segs.push([L / 2, 0, z0, L / 2, 0, -F / 2]);
-    if (f === 'caja') segs.push([-L / 2, 0, -F / 2, L / 2, 0, -F / 2]);
+    let segs = railSegs(it);
+    railJoin(it, segs);
     if ((it.p.hueco || 'si') === 'si') segs = stairCut(it, segs);
+    // la gente no la atraviesa
+    const blocks = segs.map(s => [Math.min(s[0], s[3]) - 0.05, Math.min(s[2], s[5]) - 0.05, Math.max(s[0], s[3]) + 0.05, Math.max(s[2], s[5]) + 0.05]);
     const leds = railBuild(g, segs, it.p.modelo || 'cristal', it.p.alto || 1.05);
-    return { g, railCut: (it.p.hueco || 'si') === 'si', update(S) { railColor(leds, it, S, it.p.modelo); } };
+    return { g, railCut: (it.p.hueco || 'si') === 'si', railBlocks: blocks, update(S) { railColor(leds, it, S, it.p.modelo); } };
   }
 });
 
@@ -84268,7 +84306,7 @@ const Club = {
     for (const it of data.items) this.buildItem(it);
     this.rebuildFloors();
     for (const it of data.items) if (ITEMS[it.type] && ITEMS[it.type].autoH && !it.p.alto) this.rebuildItem(it);
-    for (const it of data.items) { const o = this.items.get(it.id), d = ITEMS[it.type]; if (o && d && (!d.hang || !o.R.g) && Math.abs(this.baseAt(it.x, it.z, it, it.p.piso) - o.base) > 0.01 && !(d.hang && this.ctxFor(it).interior) && it.p.sobre !== 'suelo') this.rebuildItem(it); }
+    for (const it of data.items) { const o = this.items.get(it.id), d = ITEMS[it.type]; if (o && d && (!d.hang || !o.R.g) && Math.abs(this.itemBase(it) - o.base) > 0.01 && !(d.hang && this.ctxFor(it).interior) && it.p.sobre !== 'suelo') this.rebuildItem(it); }
     this.railPass();
     this.rebuildWalls();
     this.dirtyPeople = true;
@@ -84505,7 +84543,7 @@ const Club = {
   ctxFor(it) {
     const a = this.areaAt(it.x, it.z);
     const ctx = { area: a, interior: !!(a && a.type === 'interior'), ceil: a && a.type === 'interior' ? a.h : 30, topAt: 0, base: 0 };
-    const d = ITEMS[it.type]; if (!d.hang || !ctx.interior) ctx.base = it.p && it.p.sobre === 'suelo' ? 0 : this.baseAt(it.x, it.z, it, it.p && it.p.piso);
+    const d = ITEMS[it.type]; if (!d.hang || !ctx.interior) ctx.base = it.p && it.p.sobre === 'suelo' ? 0 : this.itemBase(it);
     // altura de lo que haya debajo (escenario, tarima…)
     for (const [, o] of this.items) { if (o.it === it || o.R.top == null) continue; if (this.inFootprint(o.it, it.x, it.z, 0)) ctx.topAt = Math.max(ctx.topAt, o.R.top); }
     return ctx;
@@ -84530,6 +84568,14 @@ const Club = {
       if (o.R.surf) { const [lx, lz] = this.toLocal(o.it, x, z); const h = o.R.surf(lx, lz, 99); if (h != null) b = Math.max(b, o.base + h); }
     }
     return b;
+  },
+  // barandillas en el borde de un desnivel: se quedan en el nivel de arriba (o abajo si se pide)
+  itemBase(it) {
+    const d = ITEMS[it.type], b = this.baseAt(it.x, it.z, it, it.p && it.p.piso);
+    if (!d || !d.edge) return b;
+    const r = it.rot || 0, px = Math.sin(r), pz = Math.cos(r), hs = [b];
+    for (const k of [-0.45, 0.45]) hs.push(this.baseAt(it.x + px * k, it.z + pz * k, it, it.p && it.p.piso));
+    return (it.p.nivel || 'arriba') === 'abajo' ? Math.min(...hs) : Math.max(...hs);
   },
   footprint(it) { const d = ITEMS[it.type]; return [it._w || d.w, it._d || d.d]; },
   toLocal(it, x, z) { const dx = x - it.x, dz = z - it.z, c = Math.cos(-it.rot || 0), s = Math.sin(-it.rot || 0); return [dx * c + dz * s, -dx * s + dz * c]; },
@@ -84571,6 +84617,7 @@ const Club = {
     this.disposeItem(old); this.items.delete(it.id); const o = this.buildItem(it); this.dirtyPeople = true; if (ITEMS[it.type].door) this.rebuildWalls(); if (ITEMS[it.type].pit) this.rebuildFloors();
     if (!this._cascade && (was.length || this.isHost(o))) { this._cascade = true; const set = new Set([...was, ...(this.isHost(o) ? [...this.dependents(it), ...this.stepsNear(it)] : [])]); for (const q of set) if (this.items.has(q.id)) this.rebuildItem(q); this._cascade = false; }
     if (it.type === 'stage_steps' && !this._cascade) this.railPass(it);
+    if (it.type === 'railing') this.railJoinPass(it);
     return o;
   },
   // al poner, mover o cambiar una escalera, las barandillas cercanas abren o cierran su hueco
@@ -84578,6 +84625,11 @@ const Club = {
     if (this._railPass) return; this._railPass = true;
     for (const q of this.data.items.slice()) { const o = this.items.get(q.id); if (!o || !o.R.railCut || q === stair) continue; if (stair && Math.hypot(q.x - stair.x, q.z - stair.z) > Math.max(...this.footprint(q)) / 2 + 8) continue; this.rebuildItem(q); }
     this._railPass = false;
+  },
+  railJoinPass(rail) {
+    if (this._joinPass) return; this._joinPass = true;
+    for (const q of this.data.items.slice()) if (q.type === 'railing' && q !== rail && this.items.has(q.id) && Math.hypot(q.x - rail.x, q.z - rail.z) < (q.p.len || 4) / 2 + (rail.p.len || 4) / 2 + Math.max(q.p.fondo || 3, rail.p.fondo || 3) + 6) this.rebuildItem(q);
+    this._joinPass = false;
   },
   dependents(host) { const A = this.areaOf(host); return this.data.items.filter(q => q !== host && !(ITEMS[q.type] || {}).hang && this.areaOf(q) < A && this.inFootprint(host, q.x, q.z, 0.3)); },
   stepsNear(host) { return this.data.items.filter(q => q !== host && ITEMS[q.type] && ITEMS[q.type].autoH && Math.hypot(q.x - host.x, q.z - host.z) < Math.max(this.footprint(host)[0], this.footprint(host)[1]) / 2 + 8); },
@@ -84589,6 +84641,7 @@ const Club = {
     // lo que esté encima (bailarines en escenario) se reajusta
     if (this.isHost(o)) { this._cascade = true; for (const q of this.dependents(it)) this.rebuildItem(q); this._cascade = false; }
     if (type === 'stage_steps') this.railPass(it);
+    if (type === 'railing') this.railJoinPass(it);
     return it;
   },
   removeItem(it) { App.pushUndo(); const deps = this.isHost(this.items.get(it.id)) ? this.dependents(it) : [];
@@ -84598,6 +84651,7 @@ const Club = {
     if (ITEMS[it.type].pit) this.rebuildFloors();
     for (const q of deps) if (this.items.has(q.id)) this.rebuildItem(q);
     if (it.type === 'stage_steps') this.railPass(it);
+    if (it.type === 'railing') this.railJoinPass(it);
   },
   moveItem(it, x, z) {
     const o = this.items.get(it.id);
@@ -84702,6 +84756,7 @@ const Club = {
     for (const [, o] of this.items) {
       const d = ITEMS[o.it.type]; if (d.block || d.stage) blocks.push({ it: o.it, y: o.base, pit: !!d.pit });
       if (o.R.blocks) for (const b of o.R.blocks) rects.push({ it: o.it, b, y: o.base });
+      if (o.R.railBlocks) for (const b of o.R.railBlocks) rects.push({ it: o.it, b, y: o.base, rail: true });
     }
     return (x, z, y, ignore) => {
       y = y || 0;

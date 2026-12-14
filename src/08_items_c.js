@@ -43,18 +43,56 @@ function stairCut(it, segs) {
   return out;
 }
 function railColor(leds, it, S, model) { if (!leds.length || model === 'cuerda') return; fixtureColor(it, S, 0, _col); for (const m of leds) m.color.copy(_col).multiplyScalar(2.2 * S.master); }
+function railSegs(it) {
+  const L = it.p.len || 4, F = it.p.fondo || 3, f = it.p.forma || 'recta';
+  const z0 = f === 'recta' ? 0 : F / 2, dn = f === 'recta' ? (it.p.desn || 0) : 0, segs = [[-L / 2, 0, z0, L / 2, dn, z0]];
+  if (f !== 'recta') segs.push([-L / 2, 0, z0, -L / 2, 0, -F / 2]);
+  if (f === 'u' || f === 'caja') segs.push([L / 2, 0, z0, L / 2, 0, -F / 2]);
+  if (f === 'caja') segs.push([-L / 2, 0, -F / 2, L / 2, 0, -F / 2]);
+  return segs;
+}
+// extremos sueltos de una barandilla en el mundo: [{seg, end(3|0), p:[x,z], q:[x,z] (el otro extremo del tramo)}]
+function railEnds(it) {
+  const segs = railSegs(it), r = it.rot || 0, c = Math.cos(r), s = Math.sin(r), W = (x, z) => [it.x + x * c + z * s, it.z - x * s + z * c];
+  const key = (x, z) => x.toFixed(2) + ',' + z.toFixed(2), cnt = new Map();
+  for (const g of segs) for (const k of [key(g[0], g[2]), key(g[3], g[5])]) cnt.set(k, (cnt.get(k) || 0) + 1);
+  const out = [];
+  segs.forEach((g, i) => { if (cnt.get(key(g[3], g[5])) === 1) out.push({ i, e: 3, p: W(g[3], g[5]), q: W(g[0], g[2]) }); if (cnt.get(key(g[0], g[2])) === 1) out.push({ i, e: 0, p: W(g[0], g[2]), q: W(g[3], g[5]) }); });
+  return out;
+}
+// une las esquinas: si el extremo de otra barandilla está cerca, las dos se alargan hasta cruzarse
+function railJoin(it, segs) {
+  if (typeof Club === 'undefined' || !Club.data || !Club.data.items) return;
+  const others = Club.data.items.filter(q => q.type === 'railing' && q !== it && Math.hypot(q.x - it.x, q.z - it.z) < (q.p.len || 4) / 2 + (it.p.len || 4) / 2 + Math.max(q.p.fondo || 3, it.p.fondo || 3) + 1.5);
+  if (!others.length) return;
+  const mine = railEnds(it);
+  for (const m of mine) {
+    let best = null, bd = 0.9;
+    for (const q of others) for (const o of railEnds(q)) {
+      const dE = Math.hypot(m.p[0] - o.p[0], m.p[1] - o.p[1]); if (dE > 1.2) continue;
+      const ax = m.p[0] - m.q[0], az = m.p[1] - m.q[1], bx2 = o.p[0] - o.q[0], bz = o.p[1] - o.q[1], cr = ax * bz - az * bx2;
+      let I;
+      if (Math.abs(cr) < 1e-3 * Math.hypot(ax, az) * Math.hypot(bx2, bz)) { if (dE > 0.8) continue; I = [(m.p[0] + o.p[0]) / 2, (m.p[1] + o.p[1]) / 2]; }   // en línea: se juntan a mitad
+      else { const t = ((o.q[0] - m.q[0]) * bz - (o.q[1] - m.q[1]) * bx2) / cr; I = [m.q[0] + ax * t, m.q[1] + az * t]; }
+      const d1 = Math.hypot(I[0] - m.p[0], I[1] - m.p[1]), d2 = Math.hypot(I[0] - o.p[0], I[1] - o.p[1]);
+      if (Math.max(d1, d2) < bd) { bd = Math.max(d1, d2); best = I; }
+    }
+    if (best) { const [lx, lz] = Club.toLocal(it, best[0], best[1]), g = segs[m.i]; g[m.e] = lx; g[m.e + 2] = lz; }
+  }
+}
 def('railing', {
-  cat: 'estructura', name: 'Barandilla', icon: '🚧', w: 4, d: 1, desc: 'Barandilla para bordes de pistas hundidas, escenarios, tarimas o para separar zonas. Si la pones encima de algo, se coloca a su altura.',
-  params: [{ k: 'modelo', n: 'Modelo', t: 'sel', o: RAIL_MODELS, d: 'cristal' }, { k: 'len', n: 'Largo', t: 'range', min: 0.3, max: 30, step: 0.1, d: 4 }, { k: 'desn', n: 'Inclinación (sube de un extremo a otro, para ponerla junto a una escalera)', t: 'range', min: -5, max: 5, step: 0.05, d: 0, show: p => !p.forma || p.forma === 'recta' }, { k: 'hueco', n: 'Hueco automático en las escaleras', t: 'sel', o: [['si', 'Sí, se abre sola'], ['no', 'No, continua']], d: 'si' }, { k: 'alto', n: 'Altura', t: 'range', min: 0.6, max: 1.6, step: 0.05, d: 1.05 }, { k: 'forma', n: 'Forma', t: 'sel', o: [['recta', 'Recta'], ['l', 'En L (esquina)'], ['u', 'En U'], ['caja', 'Cerrada (4 lados)']], d: 'recta' }, { k: 'fondo', n: 'Fondo (L, U y cerrada)', t: 'range', min: 0.5, max: 20, step: 0.5, d: 3, show: p => p.forma && p.forma !== 'recta' }, ...P_COLOR],
+  cat: 'estructura', name: 'Barandilla', icon: '🚧', w: 4, d: 1, desc: 'Barandilla para bordes de pistas hundidas, escenarios, tarimas o para separar zonas. Ponla justo encima del borde: se queda en el nivel de arriba. Si acercas el extremo de otra barandilla, las esquinas se unen solas. La gente no la atraviesa.',
+  params: [{ k: 'modelo', n: 'Modelo', t: 'sel', o: RAIL_MODELS, d: 'cristal' }, { k: 'len', n: 'Largo', t: 'range', min: 0.3, max: 30, step: 0.1, d: 4 }, { k: 'desn', n: 'Inclinación (sube de un extremo a otro, para ponerla junto a una escalera)', t: 'range', min: -5, max: 5, step: 0.05, d: 0, show: p => !p.forma || p.forma === 'recta' }, { k: 'nivel', n: 'En un borde, ponerla', t: 'sel', o: [['arriba', 'En el nivel de arriba'], ['abajo', 'En el nivel de abajo']], d: 'arriba' }, { k: 'hueco', n: 'Hueco automático en las escaleras', t: 'sel', o: [['si', 'Sí, se abre sola'], ['no', 'No, continua']], d: 'si' }, { k: 'alto', n: 'Altura', t: 'range', min: 0.6, max: 1.6, step: 0.05, d: 1.05 }, { k: 'forma', n: 'Forma', t: 'sel', o: [['recta', 'Recta'], ['l', 'En L (esquina)'], ['u', 'En U'], ['caja', 'Cerrada (4 lados)']], d: 'recta' }, { k: 'fondo', n: 'Fondo (L, U y cerrada)', t: 'range', min: 0.5, max: 20, step: 0.5, d: 3, show: p => p.forma && p.forma !== 'recta' }, ...P_COLOR],
+  edge: true,
   build(it) {
     const g = new THREE.Group(), L = it.p.len || 4, F = it.p.fondo || 3, f = it.p.forma || 'recta'; it._w = L; it._d = f === 'recta' ? 1 : F;
-    const z0 = f === 'recta' ? 0 : F / 2, dn = f === 'recta' ? (it.p.desn || 0) : 0; let segs = [[-L / 2, 0, z0, L / 2, dn, z0]];
-    if (f !== 'recta') segs.push([-L / 2, 0, z0, -L / 2, 0, -F / 2]);
-    if (f === 'u' || f === 'caja') segs.push([L / 2, 0, z0, L / 2, 0, -F / 2]);
-    if (f === 'caja') segs.push([-L / 2, 0, -F / 2, L / 2, 0, -F / 2]);
+    let segs = railSegs(it);
+    railJoin(it, segs);
     if ((it.p.hueco || 'si') === 'si') segs = stairCut(it, segs);
+    // la gente no la atraviesa
+    const blocks = segs.map(s => [Math.min(s[0], s[3]) - 0.05, Math.min(s[2], s[5]) - 0.05, Math.max(s[0], s[3]) + 0.05, Math.max(s[2], s[5]) + 0.05]);
     const leds = railBuild(g, segs, it.p.modelo || 'cristal', it.p.alto || 1.05);
-    return { g, railCut: (it.p.hueco || 'si') === 'si', update(S) { railColor(leds, it, S, it.p.modelo); } };
+    return { g, railCut: (it.p.hueco || 'si') === 'si', railBlocks: blocks, update(S) { railColor(leds, it, S, it.p.modelo); } };
   }
 });
 
