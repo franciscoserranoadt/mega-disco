@@ -8,10 +8,10 @@ const Agents = {
     this.pois = [];
     for (const [, o] of Club.items) {
       const d = ITEMS[o.it.type]; if (!d.poi) continue;
-      const [, dd] = Club.footprint(o.it);
+      const [ww, dd] = Club.footprint(o.it);
       if (o.it.type === 'bar_round') { for (let k = 0; k < 4; k++) { const a = k / 4 * TAU; _v.set(Math.sin(a) * 3.6, 0, Math.cos(a) * 3.6).applyMatrix4(o.R.g.matrixWorld); this.pois.push({ x: _v.x, z: _v.z, areaId: o.areaId, yaw: a + Math.PI + (o.it.rot || 0) }); } continue; }
       _v.set(0, 0, dd / 2 + 0.8).applyMatrix4(o.R.g.matrixWorld);
-      this.pois.push({ x: _v.x, z: _v.z, areaId: o.areaId, yaw: Math.PI + (o.it.rot || 0) });
+      const rr = o.it.rot || 0; this.pois.push({ x: _v.x, z: _v.z, areaId: o.areaId, yaw: Math.PI + rr, ax: Math.cos(rr), az: -Math.sin(rr), hw: Math.max(0, ww / 2 - 0.5) });
     }
     // plantas altas (entreplantas) con su camino de escalera
     this.levels = [];
@@ -30,12 +30,14 @@ const Agents = {
       const H = o.R.stepH, L = o.R.stepL, W = o.R.g.matrixWorld, P = (x, y, z) => { _v.set(x, y, z).applyMatrix4(W); return { x: _v.x, y: _v.y, z: _v.z }; };
       const out = P(0, H, -L / 2 - 0.9), top = P(0, H, -L / 2 + 0.1), mid = P(0, H / 2, 0), foot = P(0, 0, L / 2 + 0.5), foot2 = P(0, 0, L / 2 + 1.4);
       if (Math.abs(Club.groundAt(out.x, out.z) - out.y) > 0.25 && Math.abs(Club.baseAt(out.x, out.z) - out.y) > 0.25) continue;   // arriba no hay suelo
+      const o0 = P(0, 0, 0), o1 = P(1, 0, 0), hw = Math.max(0, (o.it._w || 1.6) / 2 - 0.35), sid = o.it.id;
+      for (const q of [out, top, mid, foot, foot2]) { q.ax = o1.x - o0.x; q.az = o1.z - o0.z; q.hw = hw; q.sid = sid; }
       stairs.push({ o, topY: out.y, footY: foot.y, path: [out, top, mid, foot, foot2], used: false });
     }
     const sameLevel = (a, b, y) => { for (let k = 1; k < 6; k++) { const x = lerp(a.x, b.x, k / 6), z = lerp(a.z, b.z, k / 6); if (Math.abs(Club.groundAt(x, z) - y) > 0.08) return false; } return true; };
     const zoneFrom = (st, chain) => {
       const y = st.footY, f = st.path[4], o = st.o;
-      return { o, y, up: chain, areaId: o.areaId, world: true, sampleWorld: () => { for (let k = 0; k < 20; k++) { const x = f.x + (Math.random() - 0.5) * 9, z = f.z + (Math.random() - 0.5) * 9; if (Math.abs(Club.groundAt(x, z) - y) < 0.02 && sameLevel(f, { x, z }, y) && !this.occ(x, z, y)) return { x, y, z }; } return { x: f.x, y, z: f.z }; } };
+      return { o, y, up: chain, areaId: o.areaId, world: true, sampleWorld: () => { for (let k = 0; k < 40; k++) { const R = k < 20 ? 10 : 22, x = f.x + (Math.random() - 0.5) * R, z = f.z + (Math.random() - 0.5) * R; if (Math.abs(Club.groundAt(x, z) - y) < 0.03 && sameLevel(f, { x, z }, y) && !this.occ(x, z, y)) return { x, y, z, flat: true }; } return null; } };
     };
     const zones = [];
     for (const st of stairs) if (Math.abs(st.topY) < 0.2 && st.footY < st.topY - 0.2) { const ch = st.path.map(p => Object.assign({}, p)); ch[0].y = 0; zones.push({ st, chain: ch }); st.used = true; }
@@ -57,13 +59,17 @@ const Agents = {
     for (const p of People.patrol) this.list.push({ i: p.i, x: p.x, z: p.z, yaw: 0, areaId: p.areaId, pool: 'guardia', patrol: true, y: 0, level: -1, state: 'stay', t: 2 + r() * 6, path: [], speed: 0.8, stuck: 0 });
   },
   area(id) { return id ? Club.areaById(id) : null; },
-  freePoint(a, near) {
+  // ¿se puede ir en línea recta sin cruzar el hueco de una pista hundida?
+  clearLine(f, t, y) { const L = Math.hypot(t.x - f.x, t.z - f.z), n = Math.ceil(L / 0.6); for (let i = 1; i < n; i++) if (Math.abs(Club.groundAt(lerp(f.x, t.x, i / n), lerp(f.z, t.z, i / n)) - y) > 0.25) return false; return true; },
+  freePoint(a, near, from) {
     for (let k = 0; k < 30; k++) {
       let x, z;
       if (near && k < 15) { x = near.x + (Math.random() - 0.5) * 6; z = near.z + (Math.random() - 0.5) * 6; }
       else { x = a.x + 0.8 + Math.random() * (a.w - 1.6); z = a.z + 0.8 + Math.random() * (a.d - 1.6); }
       if (x < a.x + 0.6 || x > a.x + a.w - 0.6 || z < a.z + 0.6 || z > a.z + a.d - 0.6) continue;
-      if (!this.occ(x, z)) return { x, z };
+      if (this.occ(x, z) || Math.abs(Club.groundAt(x, z)) > 0.05) continue;
+      if (from && k < 24 && !this.clearLine(from, { x, z }, 0)) continue;
+      return { x, z };
     }
     return { x: a.x + a.w / 2, z: a.z + a.d / 2 };
   },
@@ -92,32 +98,38 @@ const Agents = {
     if (lv.sampleWorld) return lv.sampleWorld();
     if (lv.sampleLocal) {
       for (let k = 0; k < 6; k++) { const s = lv.sampleLocal(Math.random); if (!s) continue; _v.set(s[0], s[1], s[2]).applyMatrix4(lv.o.R.g.matrixWorld); if (!this.occ(_v.x, _v.z, _v.y, lv.o.it)) return { x: _v.x, y: _v.y, z: _v.z }; }
-      const e = lv.up[lv.up.length - 1]; return { x: e.x, y: e.y, z: e.z };
+      return null;
     }
     const r = lv.rect;
     for (let k = 0; k < 20; k++) { _v.set(r[0] + Math.random() * (r[2] - r[0]), 0, r[1] + Math.random() * (r[3] - r[1])).applyMatrix4(lv.o.R.g.matrixWorld); if (!this.occ(_v.x, _v.z, lv.y, lv.o.it)) return { x: _v.x, y: lv.y, z: _v.z }; }
     _v.set((r[0] + r[2]) / 2, 0, (r[1] + r[3]) / 2).applyMatrix4(lv.o.R.g.matrixWorld); return { x: _v.x, y: lv.y, z: _v.z };
   },
+  // copia del camino de escalera, desplazada a un lado al azar (cada uno baja por su sitio, no en fila india)
+  stairPath(up) {
+    const off = new Map();
+    return up.map(p => { const q = { x: p.x, y: p.y, z: p.z }; if (p.sid != null) { if (!off.has(p.sid)) off.set(p.sid, (Math.random() * 2 - 1) * p.hw); const o = off.get(p.sid); q.x += p.ax * o; q.z += p.az * o; } return q; });
+  },
   stageNear(a) { let best = null; for (const [, o] of Club.items) if (o.areaId === a.id && ITEMS[o.it.type].stage) { best = o.it; break; } return best; },
   decide(ag) {
     const A = Club.data.areas; if (!A.length) return;
     const cur = this.area(ag.areaId) || A[0];
-    if (ag.patrol) { const p = this.freePoint(cur); ag.path = [p]; ag.goal = { kind: 'patrol' }; ag.state = 'walk'; return; }
+    if (ag.patrol) { const p = this.freePoint(cur, null, ag); ag.path = [p]; ag.goal = { kind: 'patrol' }; ag.state = 'walk'; return; }
     const r = Math.random();
     // en una planta alta: pasear por ella o bajar por la escalera
     if (ag.level >= 0) {
       const lv = this.levels[ag.level]; if (!lv) { ag.level = -1; ag.y = 0; return this.stay(ag, 1); }
-      if (r < 0.55) { ag.path = [this.levelPoint(lv)]; ag.goal = { kind: 'baile', level: ag.level }; }
-      else { const down = lv.up.slice().reverse(); down.push(Object.assign(this.freePoint(cur), { y: 0 })); ag.path = down; ag.goal = { kind: 'baile', leaveLevel: true }; }
+      const lp = r < 0.55 ? this.levelPoint(lv) : null;
+      if (lp) { ag.path = [lp]; ag.goal = { kind: 'baile', level: ag.level }; }
+      else { const down = this.stairPath(lv.up).reverse(); down.push(this.freePoint(cur)); ag.path = down; ag.goal = { kind: 'baile', leaveLevel: true }; }
       ag.state = 'walk'; return;
     }
     // subir a una entreplanta de esta sala
     const L = this.levels ? this.levels.map((l, k) => [l, k]).filter(([l]) => l.areaId === cur.id) : [];
-    if (L.length && r < 0.3) { const [lv, k] = L[Math.floor(Math.random() * L.length)]; ag.path = [...lv.up, this.levelPoint(lv)]; ag.goal = { kind: 'baile', level: k }; ag.state = 'walk'; return; }
+    if (L.length && r < 0.3) { const [lv, k] = L[Math.floor(Math.random() * L.length)], lp = this.levelPoint(lv); if (lp) { const up = this.stairPath(lv.up); delete up[0].y; ag.path = [...up, lp]; ag.goal = { kind: 'baile', level: k }; ag.state = 'walk'; return; } }
     let tgtArea = cur, pt = null, kind = 'baile';
     const hasOut = (Club.openings || []).some(o => o.b === 0);
-    if (r < 0.33) { const st = this.stageNear(cur); pt = this.freePoint(cur, st && Math.random() < 0.7 ? { x: st.x, z: st.z + 6 } : null); }
-    else if (r < 0.66 && this.pois.length) { const P = this.pois.filter(p => p.areaId === cur.id); const L = P.length && Math.random() < 0.7 ? P : this.pois; const p = L[Math.floor(Math.random() * L.length)]; tgtArea = this.area(p.areaId) || cur; pt = { x: p.x + (Math.random() - 0.5) * 0.8, z: p.z + (Math.random() - 0.5) * 0.5, yaw: p.yaw }; kind = 'poi'; }
+    if (r < 0.33) { const st = this.stageNear(cur); pt = this.freePoint(cur, st && Math.random() < 0.7 ? { x: st.x, z: st.z + 6 } : null, ag); }
+    else if (r < 0.66 && this.pois.length) { const P = this.pois.filter(p => p.areaId === cur.id); const L = P.length && Math.random() < 0.7 ? P : this.pois; const p = L[Math.floor(Math.random() * L.length)]; tgtArea = this.area(p.areaId) || cur; const o = (Math.random() * 2 - 1) * (p.hw || 0.4); pt = { x: p.x + (p.ax || 1) * o + (Math.random() - 0.5) * 0.3, z: p.z + (p.az || 0) * o + (Math.random() - 0.5) * 0.3, yaw: p.yaw }; kind = 'poi'; }
     else if (r < 0.88 || !hasOut) { tgtArea = A[Math.floor(Math.random() * A.length)]; pt = this.freePoint(tgtArea); }
     else { kind = 'salir'; tgtArea = null; }
     if (kind === 'salir') {
@@ -128,7 +140,7 @@ const Agents = {
       ag.path = path; ag.goal = { kind }; ag.state = 'walk'; ag.areaTo = 0; return;
     }
     const path = tgtArea.id === cur.id ? [] : this.route(cur.id, tgtArea.id);
-    if (path == null) { pt = this.freePoint(cur); tgtArea = cur; ag.path = [pt]; }
+    if (path == null) { pt = this.freePoint(cur, null, ag); tgtArea = cur; ag.path = [pt]; }
     else { path.push(pt); ag.path = path; }
     ag.goal = { kind, yaw: pt.yaw, areaTo: tgtArea.id }; ag.state = 'walk';
   },
@@ -160,11 +172,20 @@ const Agents = {
       // esquivar barras, escenarios…
       let ok = false, nx = ag.x + dx * step, nz = ag.z + dz * step;
       const inside = Club.areaAt(ag.x, ag.z);
-      if (p.y != null) { ag.y += (p.y - ag.y) * Math.min(1, step / d); ok = true; }       // escaleras y plantas altas
-      else if (!inside || !occ(nx, nz) || occ(ag.x, ag.z)) ok = true;
-      else for (const a of [0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) { const c = Math.cos(a), s = Math.sin(a), ex = dx * c - dz * s, ez = dx * s + dz * c; nx = ag.x + ex * step; nz = ag.z + ez * step; if (!occ(nx, nz)) { ok = true; dx = ex; dz = ez; break; } }
+      if (p.y != null && !p.flat) { ag.y += (p.y - ag.y) * Math.min(1, step / d); ok = true; }       // escaleras y plantas altas
+      else {
+        // andando por su nivel: no se cruzan objetos ni bordes de pistas hundidas (nadie flota)
+        const y0 = p.flat ? p.y : (ag.y || 0); if (p.flat) ag.y = y0;
+        const bad = (x, z) => (inside && occ(x, z, y0)) || Math.abs(Club.groundAt(x, z) - y0) > 0.25;
+        if (!bad(nx, nz) || bad(ag.x, ag.z)) { ok = true; if (ag.side && !bad(ag.x + dx * 0.8, ag.z + dz * 0.8)) ag.side = 0; }
+        else {   // rodear el obstáculo siempre por el mismo lado (no se quedan atascados en el borde)
+          if (!ag.side) ag.side = Math.random() < 0.5 ? 1 : -1;
+          for (const a0 of [0.5, 1.0, 1.5, 2.0, 2.5]) { const a = a0 * ag.side, c = Math.cos(a), s = Math.sin(a), ex = dx * c - dz * s, ez = dx * s + dz * c; nx = ag.x + ex * step; nz = ag.z + ez * step; if (!bad(nx, nz)) { ok = true; dx = ex; dz = ez; break; } }
+        }
+      }
       if (ok) { ag.x = nx; ag.z = nz; ag.stuck = 0; } else ag.stuck += dt;
-      if (ag.stuck > 2) { ag.path = []; ag.stuck = 0; if (ag.goal) delete ag.goal.level; this.arrived(ag); continue; }
+      if (d < (ag.bestD ?? 1e9) - 0.3 || ag.bestP !== p) { ag.bestD = d; ag.bestP = p; ag.prog = 0; } else if ((ag.prog = (ag.prog || 0) + dt) > 10) { ag.prog = 0; ag.stuck = 9; }
+      if (ag.stuck > 2) { ag.side = 0; ag.path = []; ag.stuck = 0; if (ag.goal) delete ag.goal.level; this.arrived(ag); continue; }
       const ty = Math.atan2(dx, dz); let dy = ty - ag.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); ag.yaw += dy * Math.min(1, dt * 8);
       People.place(ag.i, ag.x, ag.y || 0, ag.z, ag.yaw); People.dirty = true;
       // sala en la que está ahora (para bailar al ritmo de su música)

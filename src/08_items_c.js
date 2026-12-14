@@ -23,18 +23,38 @@ function railBuild(g, segs, model, h) {
   if (glassV.length) { const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(glassV, 3)); gg.computeVertexNormals(); mesh(gg, std(0x88aacc, 0.05, 0.2, { transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }), g, 0, 0, 0, false); }
   return leds;
 }
+// huecos automáticos: corta los tramos de barandilla que pasan por encima de una escalera
+function stairCut(it, segs) {
+  if (typeof Club === 'undefined' || !Club.data || !Club.data.items) return segs;
+  const S = Club.data.items.filter(q => q.type === 'stage_steps' && q !== it);
+  if (!S.length) return segs;
+  const r = it.rot || 0, c = Math.cos(r), s = Math.sin(r);
+  const inStair = (lx, lz) => { const wx = it.x + lx * c + lz * s, wz = it.z - lx * s + lz * c; for (const q of S) { const [a, b] = Club.toLocal(q, wx, wz), w = q._w || (q.p.ancho || 1.6), d = q._d || 3; if (Math.abs(a) < w / 2 - 0.08 && Math.abs(b) < d / 2 + 0.45) return true; } return false; };
+  const out = [];
+  for (const g of segs) {
+    const L = Math.hypot(g[3] - g[0], g[5] - g[2]), n = Math.max(2, Math.ceil(L / 0.08)), P = t => [lerp(g[0], g[3], t), lerp(g[1], g[4], t), lerp(g[2], g[5], t)];
+    let st = null;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, p = P(t), inside = inStair(p[0], p[2]);
+      if (!inside && st == null) st = t;
+      if (st != null && (inside || i === n)) { const e = inside ? Math.max(st, (i - 1) / n) : t; if ((e - st) * L > 0.15) out.push([...P(st), ...P(e)]); st = null; }
+    }
+  }
+  return out;
+}
 function railColor(leds, it, S, model) { if (!leds.length || model === 'cuerda') return; fixtureColor(it, S, 0, _col); for (const m of leds) m.color.copy(_col).multiplyScalar(2.2 * S.master); }
 def('railing', {
   cat: 'estructura', name: 'Barandilla', icon: '🚧', w: 4, d: 1, desc: 'Barandilla para bordes de pistas hundidas, escenarios, tarimas o para separar zonas. Si la pones encima de algo, se coloca a su altura.',
-  params: [{ k: 'modelo', n: 'Modelo', t: 'sel', o: RAIL_MODELS, d: 'cristal' }, { k: 'len', n: 'Largo', t: 'range', min: 0.5, max: 30, step: 0.5, d: 4 }, { k: 'alto', n: 'Altura', t: 'range', min: 0.6, max: 1.6, step: 0.05, d: 1.05 }, { k: 'forma', n: 'Forma', t: 'sel', o: [['recta', 'Recta'], ['l', 'En L (esquina)'], ['u', 'En U'], ['caja', 'Cerrada (4 lados)']], d: 'recta' }, { k: 'fondo', n: 'Fondo (L, U y cerrada)', t: 'range', min: 0.5, max: 20, step: 0.5, d: 3, show: p => p.forma && p.forma !== 'recta' }, ...P_COLOR],
+  params: [{ k: 'modelo', n: 'Modelo', t: 'sel', o: RAIL_MODELS, d: 'cristal' }, { k: 'len', n: 'Largo', t: 'range', min: 0.3, max: 30, step: 0.1, d: 4 }, { k: 'desn', n: 'Inclinación (sube de un extremo a otro, para ponerla junto a una escalera)', t: 'range', min: -5, max: 5, step: 0.05, d: 0, show: p => !p.forma || p.forma === 'recta' }, { k: 'hueco', n: 'Hueco automático en las escaleras', t: 'sel', o: [['si', 'Sí, se abre sola'], ['no', 'No, continua']], d: 'si' }, { k: 'alto', n: 'Altura', t: 'range', min: 0.6, max: 1.6, step: 0.05, d: 1.05 }, { k: 'forma', n: 'Forma', t: 'sel', o: [['recta', 'Recta'], ['l', 'En L (esquina)'], ['u', 'En U'], ['caja', 'Cerrada (4 lados)']], d: 'recta' }, { k: 'fondo', n: 'Fondo (L, U y cerrada)', t: 'range', min: 0.5, max: 20, step: 0.5, d: 3, show: p => p.forma && p.forma !== 'recta' }, ...P_COLOR],
   build(it) {
     const g = new THREE.Group(), L = it.p.len || 4, F = it.p.fondo || 3, f = it.p.forma || 'recta'; it._w = L; it._d = f === 'recta' ? 1 : F;
-    const z0 = f === 'recta' ? 0 : F / 2, segs = [[-L / 2, 0, z0, L / 2, 0, z0]];
+    const z0 = f === 'recta' ? 0 : F / 2, dn = f === 'recta' ? (it.p.desn || 0) : 0; let segs = [[-L / 2, 0, z0, L / 2, dn, z0]];
     if (f !== 'recta') segs.push([-L / 2, 0, z0, -L / 2, 0, -F / 2]);
     if (f === 'u' || f === 'caja') segs.push([L / 2, 0, z0, L / 2, 0, -F / 2]);
     if (f === 'caja') segs.push([-L / 2, 0, -F / 2, L / 2, 0, -F / 2]);
+    if ((it.p.hueco || 'si') === 'si') segs = stairCut(it, segs);
     const leds = railBuild(g, segs, it.p.modelo || 'cristal', it.p.alto || 1.05);
-    return { g, update(S) { railColor(leds, it, S, it.p.modelo); } };
+    return { g, railCut: (it.p.hueco || 'si') === 'si', update(S) { railColor(leds, it, S, it.p.modelo); } };
   }
 });
 
@@ -43,7 +63,7 @@ def('stage_steps', {
   cat: 'escenario', name: 'Escalera', icon: '🪜', w: 1.5, d: 3, block: true, autoH: true,
   desc: 'Para subir a escenarios, tarimas, pasarelas o bajar a una pista hundida. Arrástrala pegada al borde: se gira sola hacia el desnivel y calcula la altura justa.',
   params: [{ k: 'modelo', n: 'Modelo', t: 'sel', o: STEP_MODELS, d: 'moderna' }, { k: 'ancho', n: 'Ancho', t: 'range', min: 0.8, max: 12, step: 0.1, d: 1.6 }, { k: 'alto', n: 'Altura (0 = auto)', t: 'range', min: 0, max: 5, step: 0.1, d: 0 },
-    { k: 'bar', n: 'Barandilla', t: 'sel', o: [['ninguna', 'Sin barandilla'], ...RAIL_MODELS], d: 'metal' }, { k: 'lados', n: 'Laterales', t: 'sel', o: [['cerrados', 'Cerrados (macizos)'], ['abiertos', 'Abiertos']], d: 'cerrados' }, { k: 'orient', n: 'Orientación', t: 'sel', o: [['auto', 'Automática (busca el desnivel)'], ['fija', 'Como yo la gire']], d: 'auto' }, ...P_COLOR],
+    { k: 'bar', n: 'Barandilla', t: 'sel', o: [['ninguna', 'Sin barandilla'], ...RAIL_MODELS], d: 'metal' }, { k: 'blargo', n: 'Largo de la barandilla (%)', t: 'range', min: 10, max: 100, step: 5, d: 100, show: p => p.bar !== 'ninguna' }, { k: 'barriba', n: 'Barandilla: prolongar arriba (m)', t: 'range', min: 0, max: 4, step: 0.1, d: 0, show: p => p.bar !== 'ninguna' }, { k: 'babajo', n: 'Barandilla: prolongar abajo (m)', t: 'range', min: 0, max: 4, step: 0.1, d: 0, show: p => p.bar !== 'ninguna' }, { k: 'blado', n: 'Barandilla en', t: 'sel', o: [['ambos', 'Los dos lados'], ['izq', 'Solo izquierda'], ['der', 'Solo derecha']], d: 'ambos', show: p => p.bar !== 'ninguna' }, { k: 'lados', n: 'Laterales', t: 'sel', o: [['cerrados', 'Cerrados (macizos)'], ['abiertos', 'Abiertos']], d: 'cerrados' }, { k: 'orient', n: 'Orientación', t: 'sel', o: [['auto', 'Automática (busca el desnivel)'], ['fija', 'Como yo la gire']], d: 'auto' }, ...P_COLOR],
   build(it, ctx) {
     const base = ctx.base || 0;
     // buscar el desnivel más cercano (en las 4 direcciones si es automática)
@@ -87,7 +107,16 @@ def('stage_steps', {
     if (mod === 'alfombra') { const gb = new GB(); for (let i = 0; i < n; i++) { const h = H * (i + 1) / n; bx(gb, -Wd / 2 + 0.06, h + 0.01, L / 2 - (i + 0.5) * L / n, 0.04, 0.02, L / n); bx(gb, Wd / 2 - 0.06, h + 0.01, L / 2 - (i + 0.5) * L / n, 0.04, 0.02, L / n); } mesh(gb.build(), M.gold, g); }
     if (it.p.bar === 'si') it.p.bar = 'metal'; if (it.p.bar === 'no') it.p.bar = 'ninguna';
     let leds = [];
-    if ((it.p.bar || 'metal') !== 'ninguna') leds = railBuild(g, [[-Wd / 2 + 0.05, 0, L / 2, -Wd / 2 + 0.05, H, -L / 2], [Wd / 2 - 0.05, 0, L / 2, Wd / 2 - 0.05, H, -L / 2]], it.p.bar || 'metal', 0.95);
+    if ((it.p.bar || 'metal') !== 'ninguna') {
+      const fr = (it.p.blargo || 100) / 100, up = it.p.barriba || 0, dw = it.p.babajo || 0, segs = [], bl = it.p.blado || 'ambos';
+      for (const x of bl === 'izq' ? [-1] : bl === 'der' ? [1] : [-1, 1]) {
+        const X = x * (Wd / 2 - 0.05), zs = L / 2 - L * (1 - fr);   // empieza más arriba si se acorta
+        if (dw > 0 && fr >= 0.999) segs.push([X, 0, L / 2 + dw, X, 0, L / 2]);
+        segs.push([X, H * (1 - fr), zs, X, H, -L / 2]);
+        if (up > 0) segs.push([X, H, -L / 2, X, H, -L / 2 - up]);
+      }
+      leds = railBuild(g, segs, it.p.bar || 'metal', 0.95);
+    }
     return {
       g, stepH: H, stepL: L, surf(lx, lz) { return Math.abs(lx) < Wd / 2 && Math.abs(lz) <= L / 2 ? H * Math.min(1, Math.ceil((L / 2 - lz) / (L / n)) / n) : null; },
       update(S) { fixtureColor(it, S, 0, _col); ln.color.copy(_col).multiplyScalar(1.4 * S.master); if (led && led.uniforms) ledFloorUpd(led, S); railColor(leds, it, S, it.p.bar); }
@@ -188,7 +217,7 @@ def('pit', {
         const edge = (sd, a, b, fixed) => { const has = sides.includes(sd); const add = (p, q) => { if (q - p < 0.1) return; if (sd < 2) segs.push([p, 0, fixed, q, 0, fixed]); else segs.push([fixed, 0, p, fixed, 0, q]); }; if (has) { add(a, -gap); add(gap, b); } else add(a, b); };
         edge(0, -X, X, Z); edge(1, -X, X, -Z); edge(2, -Z, Z, X); edge(3, -Z, Z, -X);
       }
-      leds = railBuild(g, segs, bm, 1.05);
+      leds = railBuild(g, stairCut(it, segs), bm, 1.05);
     }
     // altura del suelo en cada punto (incluye las escaleras)
     const levelAt = (lx, lz) => {
@@ -230,7 +259,7 @@ def('pit', {
         levels.push({ y, up, sampleLocal: sample });
       }
     }
-    return {
+    return { railCut: true,
       g, pitSurf, surf: pitSurf, hole, levels,
       crowd: [{ area: round ? Math.PI * W * W / 4 : W * D, k: (it.p.aforo != null ? it.p.aforo : 80) / 100 * 0.9, yawTo: [0, 0], sample(r) { const x = (r() - 0.5) * (W - 0.8), z = (r() - 0.5) * (D - 0.8); const lv = levelAt(x, z); if (lv == null) return null; const s = pitSurf(x, z); if (Math.abs(s - lv) > 0.01) return null; return [x, lv, z]; } }],
       update(S) { fixtureColor(it, S, 0, _col); lm.color.copy(_col).multiplyScalar((0.8 + 2 * Math.pow(1 - fract(S.beat), 2)) * S.master); if (sl === 'led') ledFloorUpd(fm, S); railColor(leds, it, S, bm); },

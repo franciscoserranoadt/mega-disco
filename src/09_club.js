@@ -34,6 +34,7 @@ const Club = {
     this.rebuildFloors();
     for (const it of data.items) if (ITEMS[it.type] && ITEMS[it.type].autoH && !it.p.alto) this.rebuildItem(it);
     for (const it of data.items) { const o = this.items.get(it.id), d = ITEMS[it.type]; if (o && d && (!d.hang || !o.R.g) && Math.abs(this.baseAt(it.x, it.z, it, it.p.piso) - o.base) > 0.01 && !(d.hang && this.ctxFor(it).interior) && it.p.sobre !== 'suelo') this.rebuildItem(it); }
+    this.railPass();
     this.rebuildWalls();
     this.dirtyPeople = true;
   },
@@ -334,7 +335,14 @@ const Club = {
     const old = this.items.get(it.id), was = this.isHost(old) ? this.dependents(it) : [];
     this.disposeItem(old); this.items.delete(it.id); const o = this.buildItem(it); this.dirtyPeople = true; if (ITEMS[it.type].door) this.rebuildWalls(); if (ITEMS[it.type].pit) this.rebuildFloors();
     if (!this._cascade && (was.length || this.isHost(o))) { this._cascade = true; const set = new Set([...was, ...(this.isHost(o) ? [...this.dependents(it), ...this.stepsNear(it)] : [])]); for (const q of set) if (this.items.has(q.id)) this.rebuildItem(q); this._cascade = false; }
+    if (it.type === 'stage_steps' && !this._cascade) this.railPass(it);
     return o;
+  },
+  // al poner, mover o cambiar una escalera, las barandillas cercanas abren o cierran su hueco
+  railPass(stair) {
+    if (this._railPass) return; this._railPass = true;
+    for (const q of this.data.items.slice()) { const o = this.items.get(q.id); if (!o || !o.R.railCut || q === stair) continue; if (stair && Math.hypot(q.x - stair.x, q.z - stair.z) > Math.max(...this.footprint(q)) / 2 + 8) continue; this.rebuildItem(q); }
+    this._railPass = false;
   },
   dependents(host) { const A = this.areaOf(host); return this.data.items.filter(q => q !== host && !(ITEMS[q.type] || {}).hang && this.areaOf(q) < A && this.inFootprint(host, q.x, q.z, 0.3)); },
   stepsNear(host) { return this.data.items.filter(q => q !== host && ITEMS[q.type] && ITEMS[q.type].autoH && Math.hypot(q.x - host.x, q.z - host.z) < Math.max(this.footprint(host)[0], this.footprint(host)[1]) / 2 + 8); },
@@ -345,6 +353,7 @@ const Club = {
     if (ITEMS[type].door) this.rebuildWalls();
     // lo que esté encima (bailarines en escenario) se reajusta
     if (this.isHost(o)) { this._cascade = true; for (const q of this.dependents(it)) this.rebuildItem(q); this._cascade = false; }
+    if (type === 'stage_steps') this.railPass(it);
     return it;
   },
   removeItem(it) { App.pushUndo(); const deps = this.isHost(this.items.get(it.id)) ? this.dependents(it) : [];
@@ -353,6 +362,7 @@ const Club = {
     if (ITEMS[it.type].door) this.rebuildWalls();
     if (ITEMS[it.type].pit) this.rebuildFloors();
     for (const q of deps) if (this.items.has(q.id)) this.rebuildItem(q);
+    if (it.type === 'stage_steps') this.railPass(it);
   },
   moveItem(it, x, z) {
     const o = this.items.get(it.id);
@@ -455,12 +465,12 @@ const Club = {
     const blocks = [];
     const rects = [];
     for (const [, o] of this.items) {
-      const d = ITEMS[o.it.type]; if (d.block || d.stage) blocks.push({ it: o.it, y: o.base });
+      const d = ITEMS[o.it.type]; if (d.block || d.stage) blocks.push({ it: o.it, y: o.base, pit: !!d.pit });
       if (o.R.blocks) for (const b of o.R.blocks) rects.push({ it: o.it, b, y: o.base });
     }
     return (x, z, y, ignore) => {
       y = y || 0;
-      for (const q of blocks) if (q.it !== ignore && Math.abs(q.y - y) < 1.2 && this.inFootprint(q.it, x, z, 0.35)) return true;
+      for (const q of blocks) if (q.it !== ignore && (q.pit ? y > q.y - 0.05 && y < q.y + 1.2 : Math.abs(q.y - y) < 1.2) && this.inFootprint(q.it, x, z, 0.35)) return true;
       for (const q of rects) { if (q.it === ignore || Math.abs(q.y - y) > 1.2) continue; const [lx, lz] = this.toLocal(q.it, x, z); if (lx > q.b[0] - 0.3 && lx < q.b[2] + 0.3 && lz > q.b[1] - 0.3 && lz < q.b[3] + 0.3) return true; }
       return false;
     };
