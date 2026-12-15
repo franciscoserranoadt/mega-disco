@@ -63,9 +63,17 @@ function railEnds(it) {
 // une las esquinas: si el extremo de otra barandilla está cerca, las dos se alargan hasta cruzarse
 function railJoin(it, segs) {
   if (typeof Club === 'undefined' || !Club.data || !Club.data.items) return;
+  const mine0 = railEnds(it), done = new Set();
+  // un extremo cerca de una pared se alarga hasta tocarla (sin huecos por los que colarse)
+  const walls = []; if (Club.areaObjs) for (const [, o] of Club.areaObjs) if (o.segs) walls.push(...o.segs);
+  const toWall = m => {
+    const dx = m.p[0] - m.q[0], dz = m.p[1] - m.q[1], L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L; let best = 1.6;
+    for (const w of walls) { const ex = w[2] - w[0], ez = w[3] - w[1], den = ux * ez - uz * ex; if (Math.abs(den) < 1e-4) continue; const t = ((w[0] - m.p[0]) * ez - (w[1] - m.p[1]) * ex) / den, u = ((w[0] - m.p[0]) * uz - (w[1] - m.p[1]) * ux) / den; if (t > -0.3 && t < best && u >= -0.02 && u <= 1.02) best = t; }
+    return best < 1.6 ? [m.p[0] + ux * best, m.p[1] + uz * best] : null;
+  };
+  const setEnd = (m, P) => { const [lx, lz] = Club.toLocal(it, P[0], P[1]), g = segs[m.i]; g[m.e] = lx; g[m.e + 2] = lz; };
   const others = Club.data.items.filter(q => q.type === 'railing' && q !== it && Math.hypot(q.x - it.x, q.z - it.z) < (q.p.len || 4) / 2 + (it.p.len || 4) / 2 + Math.max(q.p.fondo || 3, it.p.fondo || 3) + 1.5);
-  if (!others.length) return;
-  const mine = railEnds(it);
+  const mine = others.length ? mine0 : [];
   for (const m of mine) {
     let best = null, bd = 0.9;
     for (const q of others) for (const o of railEnds(q)) {
@@ -77,8 +85,9 @@ function railJoin(it, segs) {
       const d1 = Math.hypot(I[0] - m.p[0], I[1] - m.p[1]), d2 = Math.hypot(I[0] - o.p[0], I[1] - o.p[1]);
       if (Math.max(d1, d2) < bd) { bd = Math.max(d1, d2); best = I; }
     }
-    if (best) { const [lx, lz] = Club.toLocal(it, best[0], best[1]), g = segs[m.i]; g[m.e] = lx; g[m.e + 2] = lz; }
+    if (best) { setEnd(m, best); done.add(m.i + ':' + m.e); }
   }
+  for (const m of mine0) if (!done.has(m.i + ':' + m.e)) { const P = toWall(m); if (P) setEnd(m, P); }
 }
 def('railing', {
   cat: 'estructura', name: 'Barandilla', icon: '🚧', w: 4, d: 1, desc: 'Barandilla para bordes de pistas hundidas, escenarios, tarimas o para separar zonas. Ponla justo encima del borde: se queda en el nivel de arriba. Si acercas el extremo de otra barandilla, las esquinas se unen solas. La gente no la atraviesa.',
@@ -299,7 +308,7 @@ def('pit', {
     }
     return { railCut: true,
       g, pitSurf, surf: pitSurf, hole, levels,
-      crowd: [{ area: round ? Math.PI * W * W / 4 : W * D, k: (it.p.aforo != null ? it.p.aforo : 80) / 100 * 0.9, yawTo: [0, 0], sample(r) { const x = (r() - 0.5) * (W - 0.8), z = (r() - 0.5) * (D - 0.8); const lv = levelAt(x, z); if (lv == null) return null; const s = pitSurf(x, z); if (Math.abs(s - lv) > 0.01) return null; return [x, lv, z]; } }],
+      crowd: [{ area: round ? Math.PI * W * W / 4 : W * D, k: (it.p.aforo != null ? it.p.aforo : 80) / 100 * 0.9, yawTo: [0, 0], sample(r) { for (let t = 0; t < 6; t++) { const x = (r() - 0.5) * (W - 0.8), z = (r() - 0.5) * (D - 0.8); const lv = levelAt(x, z); if (lv == null) continue; const s = pitSurf(x, z); if (Math.abs(s - lv) > 0.01) continue; if (lv < -(n - 0.5) * dz || r() < 0.22) return [x, lv, z]; } return null; } }],   // casi todos en el nivel más bajo
       update(S) { fixtureColor(it, S, 0, _col); lm.color.copy(_col).multiplyScalar((0.8 + 2 * Math.pow(1 - fract(S.beat), 2)) * S.master); if (sl === 'led') ledFloorUpd(fm, S); railColor(leds, it, S, bm); },
       dispose() { if (fm.dispose) fm.dispose(); }
     };

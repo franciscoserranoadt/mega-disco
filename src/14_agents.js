@@ -28,7 +28,9 @@ const Agents = {
     for (const [, o] of Club.items) {
       if (!o.R.stepH) continue;
       const H = o.R.stepH, L = o.R.stepL, W = o.R.g.matrixWorld, P = (x, y, z) => { _v.set(x, y, z).applyMatrix4(W); return { x: _v.x, y: _v.y, z: _v.z }; };
-      const out = P(0, H, -L / 2 - 0.9), top = P(0, H, -L / 2 + 0.1), mid = P(0, H / 2, 0), foot = P(0, 0, L / 2 + 0.5), foot2 = P(0, 0, L / 2 + 1.4);
+      const reach = (sgn, y, z0, dMax) => { let d = 0.25; for (let k = 0.25; k <= dMax + 1e-6; k += 0.15) { const q = P(0, 0, z0 + sgn * k); if (Math.abs(Club.groundAt(q.x, q.z) - (o.base + y)) > 0.05 && Math.abs(Club.baseAt(q.x, q.z) - (o.base + y)) > 0.05) break; d = k; } return d; };
+      const dOut = reach(-1, H, -L / 2, 0.9), dFoot = reach(1, 0, L / 2, 1.4);   // sin pasarse al siguiente nivel
+      const out = P(0, H, -L / 2 - dOut), top = P(0, H, -L / 2 + 0.1), mid = P(0, H / 2, 0), foot = P(0, 0, L / 2 + Math.min(0.5, dFoot * 0.5)), foot2 = P(0, 0, L / 2 + dFoot);
       if (Math.abs(Club.groundAt(out.x, out.z) - out.y) > 0.25 && Math.abs(Club.baseAt(out.x, out.z) - out.y) > 0.25) continue;   // arriba no hay suelo
       const o0 = P(0, 0, 0), o1 = P(1, 0, 0), hw = Math.max(0, (o.it._w || 1.6) / 2 - 0.35), sid = o.it.id;
       for (const q of [out, top, mid, foot, foot2]) { q.ax = o1.x - o0.x; q.az = o1.z - o0.z; q.hw = hw; q.sid = sid; }
@@ -47,9 +49,9 @@ const Agents = {
       if (z0) { zones.push({ st, chain: [...z0.chain, ...st.path.map(p => Object.assign({}, p))] }); st.used = true; }
     }
     for (const z of zones) this.levels.push(zoneFrom(z.st, z.chain));
-    const cap = [40, 80, 140, 200][QN()];
+    const cap = [70, 150, 260, 380][QN()];
     const ground = People.crowd.filter(c => !c.up && !c.cust);
-    const M = Math.min(cap, Math.round(ground.length * 0.3));
+    const M = Math.min(cap, Math.round(ground.length * 0.45));
     for (const c of People.crowd) if (c.cust) this.list.push({ i: c.i, x: c.x, y: 0, level: -1, z: c.z, yaw: c.yaw, areaId: c.areaId, pool: c.pool, state: 'stay', t: 4 + Math.random() * 40, path: [], speed: 1.0 + Math.random() * 0.4, stuck: 0, goal: { kind: 'poi' } });
     const r = rng(Club.data.items.length * 7 + Club.data.areas.length);
     for (let k = 0; k < M && ground.length; k++) {
@@ -118,19 +120,19 @@ const Agents = {
     // en una planta alta: pasear por ella o bajar por la escalera
     if (ag.level >= 0) {
       const lv = this.levels[ag.level]; if (!lv) { ag.level = -1; ag.y = 0; return this.stay(ag, 1); }
-      const lp = r < 0.55 ? this.levelPoint(lv) : null;
+      const lp = r < (lv.y < -0.1 ? 0.6 : 0.45) ? this.levelPoint(lv) : null;
       if (lp) { ag.path = [lp]; ag.goal = { kind: 'baile', level: ag.level }; }
-      else { const down = this.stairPath(lv.up).reverse(); down.push(this.freePoint(cur)); ag.path = down; ag.goal = { kind: 'baile', leaveLevel: true }; }
+      else { const down = this.stairPath(lv.up).reverse(); if (down[0] && lv.sampleWorld) down[0].flat = true; down.push(this.freePoint(cur)); ag.path = down; ag.goal = { kind: 'baile', leaveLevel: true }; }
       ag.state = 'walk'; return;
     }
     // subir a una entreplanta de esta sala
     const L = this.levels ? this.levels.map((l, k) => [l, k]).filter(([l]) => l.areaId === cur.id) : [];
-    if (L.length && r < 0.3) { const [lv, k] = L[Math.floor(Math.random() * L.length)], lp = this.levelPoint(lv); if (lp) { const up = this.stairPath(lv.up); delete up[0].y; ag.path = [...up, lp]; ag.goal = { kind: 'baile', level: k }; ag.state = 'walk'; return; } }
+    if (L.length && r < 0.45) { let tw = 0; const wts = L.map(([l]) => { const w = Math.pow(0.5 - Math.min(0, l.y), 2); tw += w; return w; }); let pk = Math.random() * tw, ix = 0; while (ix < L.length - 1 && (pk -= wts[ix]) > 0) ix++; const [lv, k] = L[ix], lp = this.levelPoint(lv); if (lp) { const up = this.stairPath(lv.up); delete up[0].y; ag.path = [...up, lp]; ag.goal = { kind: 'baile', level: k }; ag.state = 'walk'; return; } }
     let tgtArea = cur, pt = null, kind = 'baile';
     const hasOut = (Club.openings || []).some(o => o.b === 0);
     if (r < 0.33) { const st = this.stageNear(cur); pt = this.freePoint(cur, st && Math.random() < 0.7 ? { x: st.x, z: st.z + 6 } : null, ag); }
     else if (r < 0.66 && this.pois.length) { const P = this.pois.filter(p => p.areaId === cur.id); const L = P.length && Math.random() < 0.7 ? P : this.pois; const p = L[Math.floor(Math.random() * L.length)]; tgtArea = this.area(p.areaId) || cur; const o = (Math.random() * 2 - 1) * (p.hw || 0.4); pt = { x: p.x + (p.ax || 1) * o + (Math.random() - 0.5) * 0.3, z: p.z + (p.az || 0) * o + (Math.random() - 0.5) * 0.3, yaw: p.yaw }; kind = 'poi'; }
-    else if (r < 0.88 || !hasOut) { tgtArea = A[Math.floor(Math.random() * A.length)]; pt = this.freePoint(tgtArea); }
+    else if (r < 0.8 || !hasOut) { tgtArea = A[Math.floor(Math.random() * A.length)]; pt = this.freePoint(tgtArea); }
     else { kind = 'salir'; tgtArea = null; }
     if (kind === 'salir') {
       const outs = (Club.openings || []).filter(o => o.b === 0); const o = outs[Math.floor(Math.random() * outs.length)];
@@ -176,8 +178,8 @@ const Agents = {
       else {
         // andando por su nivel: no se cruzan objetos ni bordes de pistas hundidas (nadie flota)
         const y0 = p.flat ? p.y : (ag.y || 0); if (p.flat) ag.y = y0;
-        const bad = (x, z) => (inside && occ(x, z, y0)) || Math.abs(Club.groundAt(x, z) - y0) > 0.25;
-        if (!bad(nx, nz) || bad(ag.x, ag.z)) { ok = true; if (ag.side && !bad(ag.x + dx * 0.8, ag.z + dz * 0.8)) ag.side = 0; }
+        const gnd = (x, z) => Math.abs(Club.groundAt(x, z) - y0) <= 0.25, bad = (x, z) => !gnd(x, z) || (inside && occ(x, z, y0));
+        if (!bad(nx, nz) || (gnd(nx, nz) && bad(ag.x, ag.z))) { ok = true; if (ag.side && !bad(ag.x + dx * 0.8, ag.z + dz * 0.8)) ag.side = 0; }
         else {   // rodear el obstáculo siempre por el mismo lado (no se quedan atascados en el borde)
           if (!ag.side) ag.side = Math.random() < 0.5 ? 1 : -1;
           for (const a0 of [0.5, 1.0, 1.5, 2.0, 2.5]) { const a = a0 * ag.side, c = Math.cos(a), s = Math.sin(a), ex = dx * c - dz * s, ez = dx * s + dz * c; nx = ag.x + ex * step; nz = ag.z + ez * step; if (!bad(nx, nz)) { ok = true; dx = ex; dz = ez; break; } }
@@ -197,10 +199,10 @@ const Agents = {
   },
   arrived(ag) {
     const g = ag.goal || {};
-    if (g.kind === 'salir') { ag.hidden = true; People.place(ag.i, 0, -60, 0, 0); People.dirty = true; return this.stay(ag, 6 + Math.random() * 20); }
+    if (g.kind === 'salir') { ag.hidden = true; People.place(ag.i, 0, -60, 0, 0); People.dirty = true; return this.stay(ag, 2 + Math.random() * 10); }
     if (g.areaTo) ag.areaId = g.areaTo;
     if (g.level != null) { ag.level = g.level; const lv = this.levels[g.level]; if (lv) ag.y = lv.y; }
-    if (g.leaveLevel) { ag.level = -1; ag.y = 0; }
+    if (g.leaveLevel && Math.abs(Club.groundAt(ag.x, ag.z)) < 0.25 && Math.abs(ag.y || 0) < 0.3) { ag.level = -1; ag.y = 0; }   // solo si de verdad ha subido
     if (g.yaw != null) { ag.yaw = g.yaw; People.place(ag.i, ag.x, ag.y || 0, ag.z, ag.yaw); People.dirty = true; }
     else { const a = this.area(ag.areaId), st = a && this.stageNear(a); if (st) { ag.yaw = Math.atan2(st.x - ag.x, st.z - ag.z) + (Math.random() - 0.5) * 0.6; People.place(ag.i, ag.x, ag.y || 0, ag.z, ag.yaw); People.dirty = true; } }
     let s;
@@ -208,7 +210,7 @@ const Agents = {
     else if (g.kind === 'poi') s = DANCE.charla;
     else { const a = this.area(ag.areaId), pool = CROWD_MOVES[movePool(a ? a.style : 'house')]; s = pool[Math.floor(Math.random() * pool.length)]; }
     People.setStyle(ag.i, s);
-    this.stay(ag, ag.patrol ? 3 + Math.random() * 6 : g.kind === 'poi' ? 6 + Math.random() * 14 : 12 + Math.random() * 40);
+    this.stay(ag, ag.patrol ? 3 + Math.random() * 6 : g.kind === 'poi' ? 5 + Math.random() * 10 : ag.level >= 0 && ag.y < -0.1 ? 14 + Math.random() * 30 : 7 + Math.random() * 20);
   },
   // el público cambia de forma de bailar de vez en cuando
   shuffle(dt) {

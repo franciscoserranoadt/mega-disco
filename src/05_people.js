@@ -118,7 +118,7 @@ void animate(vec3 p, vec3 n){
 const People = {
   max: 0, n: 0,
   init(scene) {
-    this.max = [180, 420, 800, 1300][QN()];
+    this.max = [260, 650, 1200, 1800][QN()];
     const geo = this.buildGeo();
     const n = this.max; this.sc = new Float32Array(n);
     this.aShirt = new Float32Array(n * 3); this.aPants = new Float32Array(n * 3); this.aSkin = new Float32Array(n * 3); this.aHair = new Float32Array(n * 3); this.aMisc = new Float32Array(n * 4);

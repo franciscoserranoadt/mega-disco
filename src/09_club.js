@@ -34,8 +34,8 @@ const Club = {
     this.rebuildFloors();
     for (const it of data.items) if (ITEMS[it.type] && ITEMS[it.type].autoH && !it.p.alto) this.rebuildItem(it);
     for (const it of data.items) { const o = this.items.get(it.id), d = ITEMS[it.type]; if (o && d && (!d.hang || !o.R.g) && Math.abs(this.itemBase(it) - o.base) > 0.01 && !(d.hang && this.ctxFor(it).interior) && it.p.sobre !== 'suelo') this.rebuildItem(it); }
-    this.railPass();
     this.rebuildWalls();
+    this.railPass();
     this.dirtyPeople = true;
   },
   clear() {
@@ -350,7 +350,7 @@ const Club = {
   // al poner, mover o cambiar una escalera, las barandillas cercanas abren o cierran su hueco
   railPass(stair) {
     if (this._railPass) return; this._railPass = true;
-    for (const q of this.data.items.slice()) { const o = this.items.get(q.id); if (!o || !o.R.railCut || q === stair) continue; if (stair && Math.hypot(q.x - stair.x, q.z - stair.z) > Math.max(...this.footprint(q)) / 2 + 8) continue; this.rebuildItem(q); }
+    for (const q of this.data.items.slice()) { const o = this.items.get(q.id); if (!o || q === stair || !(o.R.railCut || (!stair && q.type === 'railing'))) continue; if (stair && Math.hypot(q.x - stair.x, q.z - stair.z) > Math.max(...this.footprint(q)) / 2 + 8) continue; this.rebuildItem(q); }
     this._railPass = false;
   },
   railJoinPass(rail) {
@@ -419,7 +419,40 @@ const Club = {
     const occ = this.occupancy();
     const want = []; let total = 0;
     for (const a of this.data.areas) { const n = Math.round(a.w * a.d * 0.9 * (a.aforo / 100)); want.push(n); total += n; }
-    const scale = total > budget ? budget / Math.max(1, total) : 1;
+    // demanda de público de pistas hundidas, entreplantas y gradas (se reparte antes que el suelo, para que nunca se queden vacías)
+    let itemWant = 0;
+    for (const [, o] of this.items) { const cr = o.R.crowd; if (!cr) continue; const a = this.areaById(o.areaId), af = a ? a.aforo / 100 : 0.6; for (const c of cr) itemWant += (c.sample ? c.area : (c.x1 - c.x0) * (c.z1 - c.z0)) * 0.9 * c.k * Math.max(0.3, af); }
+    const scale = total + itemWant > budget ? budget / Math.max(1, total + itemWant) : 1, iscale = Math.min(1, scale * 1.15);
+    // público en entreplantas, gradas y tarimas
+    const occ2 = this.occupancy();
+    for (const [, o] of this.items) {
+      const cr = o.R.crowd; if (!cr) continue;
+      const a = this.areaById(o.areaId), r = rng(o.it.id * 31 + 7), pool = movePool(a ? a.style : this.data.ext.style), af = a ? a.aforo / 100 : 0.6;
+      for (const c of cr) {
+        if (c.sample) {
+          const n = Math.floor(c.area * 0.9 * c.k * Math.max(0.3, af) * iscale);
+          for (let k = 0; k < n; k++) {
+            const s = c.sample(r); if (!s) continue;
+            _v.set(s[0], s[1], s[2]).applyMatrix4(o.R.g.matrixWorld);
+            if (occ2(_v.x, _v.z, _v.y, o.it)) continue;
+            const yaw = (c.yawTo ? Math.atan2(c.yawTo[0] - s[0], c.yawTo[1] - s[2]) + (r() - 0.5) * 1.2 : r() * TAU) + (o.it.rot || 0);
+            const st = CROWD_MOVES[pool][Math.floor(r() * CROWD_MOVES[pool].length)];
+            const i = People.add({ x: _v.x, y: _v.y, z: _v.z, yaw, style: st, area: aIdx.get(o.areaId) || 0, r });
+            if (i >= 0) People.crowd.push({ i, x: _v.x, z: _v.z, y: _v.y, yaw, areaId: o.areaId, pool, up: true });
+          }
+          continue;
+        }
+        const n = Math.floor((c.x1 - c.x0) * (c.z1 - c.z0) * 0.9 * c.k * Math.max(0.3, af) * iscale);
+        for (let k = 0; k < n; k++) {
+          _v.set(c.x0 + r() * (c.x1 - c.x0), c.y, c.z0 + r() * (c.z1 - c.z0)).applyMatrix4(o.R.g.matrixWorld);
+          if (occ2(_v.x, _v.z, _v.y, o.it)) continue;
+          const yaw = (c.yaw == null ? r() * TAU : c.yaw + (r() - 0.5) * 0.8) + (o.it.rot || 0);
+          const st = CROWD_MOVES[pool][Math.floor(r() * CROWD_MOVES[pool].length)];
+          const i = People.add({ x: _v.x, y: _v.y, z: _v.z, yaw, style: st, area: aIdx.get(o.areaId) || 0, r });
+          if (i >= 0) People.crowd.push({ i, x: _v.x, z: _v.z, y: _v.y, yaw, areaId: o.areaId, pool, up: true });
+        }
+      }
+    }
     this.data.areas.forEach((a, ai) => {
       const N = Math.floor(want[ai] * scale); if (!N) return;
       const stages = []; for (const [, o] of this.items) if (o.areaId === a.id && ITEMS[o.it.type].stage) stages.push(o.it);
@@ -444,36 +477,6 @@ const Club = {
         placed++;
       }
     });
-    // público en entreplantas, gradas y tarimas
-    const occ2 = this.occupancy();
-    for (const [, o] of this.items) {
-      const cr = o.R.crowd; if (!cr) continue;
-      const a = this.areaById(o.areaId), r = rng(o.it.id * 31 + 7), pool = movePool(a ? a.style : this.data.ext.style), af = a ? a.aforo / 100 : 0.6;
-      for (const c of cr) {
-        if (c.sample) {
-          const n = Math.floor(c.area * 0.9 * c.k * Math.max(0.3, af) * Math.min(1, scale + 0.2));
-          for (let k = 0; k < n; k++) {
-            const s = c.sample(r); if (!s) continue;
-            _v.set(s[0], s[1], s[2]).applyMatrix4(o.R.g.matrixWorld);
-            if (occ2(_v.x, _v.z, _v.y, o.it)) continue;
-            const yaw = (c.yawTo ? Math.atan2(c.yawTo[0] - s[0], c.yawTo[1] - s[2]) + (r() - 0.5) * 1.2 : r() * TAU) + (o.it.rot || 0);
-            const st = CROWD_MOVES[pool][Math.floor(r() * CROWD_MOVES[pool].length)];
-            const i = People.add({ x: _v.x, y: _v.y, z: _v.z, yaw, style: st, area: aIdx.get(o.areaId) || 0, r });
-            if (i >= 0) People.crowd.push({ i, x: _v.x, z: _v.z, y: _v.y, yaw, areaId: o.areaId, pool, up: true });
-          }
-          continue;
-        }
-        const n = Math.floor((c.x1 - c.x0) * (c.z1 - c.z0) * 0.9 * c.k * Math.max(0.3, af) * Math.min(1, scale + 0.2));
-        for (let k = 0; k < n; k++) {
-          _v.set(c.x0 + r() * (c.x1 - c.x0), c.y, c.z0 + r() * (c.z1 - c.z0)).applyMatrix4(o.R.g.matrixWorld);
-          if (occ2(_v.x, _v.z, _v.y, o.it)) continue;
-          const yaw = (c.yaw == null ? r() * TAU : c.yaw + (r() - 0.5) * 0.8) + (o.it.rot || 0);
-          const st = CROWD_MOVES[pool][Math.floor(r() * CROWD_MOVES[pool].length)];
-          const i = People.add({ x: _v.x, y: _v.y, z: _v.z, yaw, style: st, area: aIdx.get(o.areaId) || 0, r });
-          if (i >= 0) People.crowd.push({ i, x: _v.x, z: _v.z, y: _v.y, yaw, areaId: o.areaId, pool, up: true });
-        }
-      }
-    }
     People.commit();
     if (typeof Agents !== 'undefined') Agents.reset();
   },
