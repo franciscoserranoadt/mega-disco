@@ -83194,10 +83194,10 @@ def('led_cube', {
   }
 });
 def('led_col', {
-  cat: 'pantalla', name: 'Columna LED', icon: '🛢️', w: 2, d: 2, block: true, desc: 'Columna de pantalla LED. Puedes escribir un nombre en vertical y animarlo.',
+  cat: 'pantalla', name: 'Columna LED', icon: '🛢️', w: 2, d: 2, block: true, desc: 'Columna de pantalla LED. Puedes escribir un nombre en vertical, hacer que dé vueltas alrededor de la columna y animarlo.',
   params: [{ k: 'txt', n: 'Texto en vertical (vacío = sin texto)', t: 'text', d: '' }, { k: 'anim', n: 'Animación del texto', t: 'sel', o: [['subir', 'Sube sin parar'], ['bajar', 'Baja sin parar'], ['fijo', 'Fijo'], ['latido', 'Late con la música'], ['parpadeo', 'Parpadea al ritmo'], ['letras', 'Letra a letra'], ['escaner', 'Barrido de luz'], ['ola', 'Ola de color'], ['arcoiris', 'Arcoíris'], ['glitch', 'Glitch']], d: 'subir' },
     { k: 'tcol', n: 'Color del texto', t: 'sel', o: [['paleta', 'Paleta de la sala'], ['fijo', 'Color a elegir'], ['blanco', 'Blanco'], ['arcoiris', 'Arcoíris']], d: 'paleta' }, { k: 'color', n: 'Color', t: 'color', d: '#ff1fd1', show: p => p.tcol === 'fijo' },
-    { k: 'tvel', n: 'Velocidad de la animación', t: 'range', min: 0.1, max: 3, step: 0.1, d: 1 }, { k: 'veces', n: 'Repeticiones alrededor', t: 'range', min: 1, max: 4, step: 1, d: 2 },
+    { k: 'giro', n: 'Girar alrededor de la columna', t: 'sel', o: [['der', 'Gira hacia la derecha'], ['izq', 'Gira hacia la izquierda'], ['vaiven', 'Va y viene'], ['no', 'Sin girar']], d: 'der' }, { k: 'gvel', n: 'Velocidad de giro', t: 'range', min: 0.1, max: 3, step: 0.1, d: 1, show: p => p.giro !== 'no' }, { k: 'tvel', n: 'Velocidad de la animación', t: 'range', min: 0.1, max: 3, step: 0.1, d: 1 }, { k: 'veces', n: 'Repeticiones alrededor', t: 'range', min: 1, max: 4, step: 1, d: 2 },
     { k: 'tfondo', n: 'Fondo con texto', t: 'sel', o: [['tenue', 'Vídeo suave'], ['efecto', 'Vídeo a tope'], ['negro', 'Negro']], d: 'tenue' },
     { k: 'mode', n: 'Vídeo de fondo', t: 'sel', o: SCREEN_MODES, d: 'auto' }, { k: 'alto', n: 'Altura', t: 'range', min: 2, max: 14, step: 0.5, d: 4 }, { k: 'radio', n: 'Grosor', t: 'range', min: 0.3, max: 2, step: 0.05, d: 0.6 }, { k: 'dim', n: 'Brillo', t: 'range', min: 0.2, max: 2, step: 0.1, d: 1 }],
   build(it, ctx) {
@@ -83213,11 +83213,11 @@ def('led_col', {
       for (let i = 0; i < n; i++) x.fillText(txt[i], 64, 128 * i + 68);
       const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.NoColorSpace; tex.wrapT = THREE.RepeatWrapping;
       const circ = TAU * R / (it.p.veces || 2), cell = H / n;
-      tm = new THREE.ShaderMaterial({ uniforms: { tx: { value: tex }, t: { value: 0 }, beat: { value: 0 }, m: { value: 0 }, c: { value: new THREE.Color() }, k: { value: 1 }, rep: { value: it.p.veces || 2 }, asp: { value: circ / cell }, n: { value: n }, rb: { value: 0 } }, vertexShader: SCREEN_VERT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-        fragmentShader: `uniform sampler2D tx; uniform float t, beat, m, k, rep, asp, n, rb; uniform vec3 c; varying vec2 vUv;
+      tm = new THREE.ShaderMaterial({ uniforms: { tx: { value: tex }, t: { value: 0 }, beat: { value: 0 }, m: { value: 0 }, c: { value: new THREE.Color() }, k: { value: 1 }, rep: { value: it.p.veces || 2 }, rot: { value: 0 }, asp: { value: circ / cell }, n: { value: n }, rb: { value: 0 } }, vertexShader: SCREEN_VERT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+        fragmentShader: `uniform sampler2D tx; uniform float t, beat, m, k, rep, asp, n, rb, rot; uniform vec3 c; varying vec2 vUv;
         vec3 hue(float h){ return clamp(abs(mod(h*6.0+vec3(0.0,4.0,2.0),6.0)-3.0)-1.0, 0.0, 1.0); }
         void main(){
-          float u = fract(vUv.x * rep); u = (u - 0.5) * asp * 0.9 + 0.5; if (u < 0.0 || u > 1.0) discard;
+          float u = fract((vUv.x + rot) * rep); u = (u - 0.5) * asp * 0.9 + 0.5; if (u < 0.0 || u > 1.0) discard;
           float v = vUv.y, sc = 0.0;
           if (m < 0.5) sc = -t*0.15; else if (m < 1.5) sc = t*0.15;
           float vv = fract(v + sc + (m > 8.5 ? step(0.92, fract(sin(floor(t*12.0)*7.3)*91.0)) * 0.03 : 0.0));
@@ -83241,7 +83241,7 @@ def('led_col', {
         s.update(S, it);
         if (tm) {
           const f = it.p.tfondo || 'tenue'; s.mat.uniforms.bright.value *= f === 'negro' ? 0 : f === 'tenue' ? 0.3 : 1;
-          const u = tm.uniforms; u.t.value = S.t * (it.p.tvel || 1); u.beat.value = S.beat; u.m.value = AN[it.p.anim || 'subir'];
+          const u = tm.uniforms; u.t.value = S.t * (it.p.tvel || 1); u.beat.value = S.beat; const gi = it.p.giro || 'der', gv = (it.p.gvel || 1) * 0.06; u.rot.value = gi === 'no' ? 0 : gi === 'vaiven' ? Math.sin(S.t * gv * 6) * 0.25 : (gi === 'izq' ? 1 : -1) * fract(S.t * gv); u.m.value = AN[it.p.anim || 'subir'];
           const tc = it.p.tcol || 'paleta'; u.rb.value = tc === 'arcoiris' ? 1 : 0;
           if (tc === 'fijo') u.c.value.set(it.p.color || '#ff1fd1'); else if (tc === 'blanco') u.c.value.setRGB(1, 1, 1); else u.c.value.set(palColor(S.pal, Math.floor(S.beat / 4)));
           u.k.value = (it.p.dim || 1) * S.master;
@@ -83754,6 +83754,7 @@ def('tobacco', {
 const RAIL_MODELS = [['cristal', 'Cristal con LED'], ['metal', 'Tubo cromado'], ['led', 'Tubo de neón'], ['cuerda', 'Cordón VIP dorado'], ['negro', 'Barrotes negros'], ['madera', 'Madera']];
 // segs: [[x0,y0,z0,x1,y1,z1], ...] base de la barandilla; devuelve materiales LED para colorear
 function railBuild(g, segs, model, h) {
+  g.userData.rails = (g.userData.rails || []).concat(segs.map(s => s.slice()));   // para que la gente no las atraviese
   h = h || 1.05; const leds = [];
   const top = new GB(), post = new GB(), glassV = [];
   for (const s of segs) {
@@ -83816,10 +83817,18 @@ function railJoin(it, segs) {
   const mine0 = railEnds(it), done = new Set();
   // un extremo cerca de una pared se alarga hasta tocarla (sin huecos por los que colarse)
   const walls = []; if (Club.areaObjs) for (const [, o] of Club.areaObjs) if (o.segs) walls.push(...o.segs);
+  // también cuentan las demás barandillas (uniones en T)
+  for (const q of Club.data.items) if (q.type === 'railing' && q !== it && Math.hypot(q.x - it.x, q.z - it.z) < (q.p.len || 4) + (it.p.len || 4) + 8) {
+    const r = q.rot || 0, c = Math.cos(r), s = Math.sin(r), W = (x, z) => [q.x + x * c + z * s, q.z - x * s + z * c];
+    for (const g of railSegs(q)) { const a = W(g[0], g[2]), b = W(g[3], g[5]); walls.push([a[0], a[1], b[0], b[1]]); }
+  }
   const toWall = m => {
     const dx = m.p[0] - m.q[0], dz = m.p[1] - m.q[1], L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L; let best = 1.6;
     for (const w of walls) { const ex = w[2] - w[0], ez = w[3] - w[1], den = ux * ez - uz * ex; if (Math.abs(den) < 1e-4) continue; const t = ((w[0] - m.p[0]) * ez - (w[1] - m.p[1]) * ex) / den, u = ((w[0] - m.p[0]) * uz - (w[1] - m.p[1]) * ux) / den; if (t > -0.3 && t < best && u >= -0.02 && u <= 1.02) best = t; }
-    return best < 1.6 ? [m.p[0] + ux * best, m.p[1] + uz * best] : null;
+    // o hasta el borde de una pista hundida que tenga delante
+    const y0 = Club.groundAt(m.p[0], m.p[1]);
+    for (let t = 0.1; t < Math.min(best, 1.6); t += 0.1) if (Club.groundAt(m.p[0] + ux * t, m.p[1] + uz * t) < y0 - 0.05) { best = Math.max(0, t - 0.08); break; }
+    return best < 1.6 && best > 0.02 ? [m.p[0] + ux * best, m.p[1] + uz * best] : null;
   };
   const setEnd = (m, P) => { const [lx, lz] = Club.toLocal(it, P[0], P[1]), g = segs[m.i]; g[m.e] = lx; g[m.e + 2] = lz; };
   const others = Club.data.items.filter(q => q.type === 'railing' && q !== it && Math.hypot(q.x - it.x, q.z - it.z) < (q.p.len || 4) / 2 + (it.p.len || 4) / 2 + Math.max(q.p.fondo || 3, it.p.fondo || 3) + 1.5);
@@ -84993,7 +85002,7 @@ const CSS = `
 .chip{pointer-events:auto;background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:4px 10px;font-size:12px;line-height:1.3;backdrop-filter:blur(8px)}
 .help li{margin:6px 0;color:var(--tx)} .help b{color:var(--cy)}
 `;
-const LIVE_KEYS = new Set(['amp', 'incl', 'fase', 'zoom', 'gobo', 'prisma', 'haz', 'ccol', 'unico', 'c1', 'c2', 'aper', 'gros', 'parp', 'puntos', 'barre', 'dots', 'tam', 'seg', 'fig', 'anim', 'tcol', 'tvel', 'tfondo', 'ldim', 'lcm', 'lcol', 'lcol2', 'lmov', 'lvel', 'lfx', 'llc', 'lpat', 'lact', 'lvel2', 'ldim2', 'sco2', 'sfire', 'cmode', 'color2', 'mov', 'pan', 'tilt', 'vel', 'fx', 'dim', 'trig', 'lc', 'pat', 'act', 'dens', 'ang', 'cc', 'parp', 'luz', 'fxp', 'beng']);
+const LIVE_KEYS = new Set(['amp', 'incl', 'fase', 'zoom', 'gobo', 'prisma', 'haz', 'ccol', 'unico', 'c1', 'c2', 'aper', 'gros', 'parp', 'puntos', 'barre', 'dots', 'tam', 'seg', 'fig', 'anim', 'tcol', 'tvel', 'tfondo', 'giro', 'gvel', 'ldim', 'lcm', 'lcol', 'lcol2', 'lmov', 'lvel', 'lfx', 'llc', 'lpat', 'lact', 'lvel2', 'ldim2', 'sco2', 'sfire', 'cmode', 'color2', 'mov', 'pan', 'tilt', 'vel', 'fx', 'dim', 'trig', 'lc', 'pat', 'act', 'dens', 'ang', 'cc', 'parp', 'luz', 'fxp', 'beng']);
 const COLOR_REBUILD = new Set(['stilts', 'sofa', 'lamp', 'fairy', 'pergola', 'tree', 'balibed', 'umbrella', 'letters', 'dancers', 'led_dancers', 'gerb']);
 
 const UI = {
@@ -85894,6 +85903,11 @@ const Agents = {
       if (z0) { zones.push({ st, chain: [...z0.chain, ...st.path.map(p => Object.assign({}, p))] }); st.used = true; }
     }
     for (const z of zones) this.levels.push(zoneFrom(z.st, z.chain));
+    // barandillas (sueltas, de escaleras y de pistas hundidas) como líneas que nadie cruza
+    this.rails = [];
+    for (const [, o] of Club.items) { const rl = o.R.g.userData.rails; if (!rl) continue; o.R.g.updateMatrixWorld(true); const W = o.R.g.matrixWorld;
+      for (const s of rl) { const a = new V3(s[0], s[1], s[2]).applyMatrix4(W), b = new V3(s[3], s[4], s[5]).applyMatrix4(W);
+        this.rails.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y), x0: Math.min(a.x, b.x) - 0.4, x1: Math.max(a.x, b.x) + 0.4, z0: Math.min(a.z, b.z) - 0.4, z1: Math.max(a.z, b.z) + 0.4 }); } }
     const cap = [70, 150, 260, 380][QN()];
     const ground = People.crowd.filter(c => !c.up && !c.cust);
     const M = Math.min(cap, Math.round(ground.length * 0.45));
@@ -86000,6 +86014,19 @@ const Agents = {
     ag.path = [{ x: clamp(o.x, -5, 5), z: L.d / 2 + 0.5 }, { x: o.x + o.nx * 2.5, z: o.z + o.nz * 2.5 }, { x: o.x, z: o.z }, { x: o.x - o.nx * 1.4, z: o.z - o.nz * 1.4 }, pt];
     ag.goal = { kind: 'baile', areaTo: a.id }; ag.state = 'walk'; ag.hidden = false; ag.entering = true;
   },
+  // ¿el paso de (x,z) a (nx,nz) cruza una barandilla o se mete encima de ella?
+  railHit(x, z, nx, nz, y) {
+    for (const r of this.rails) {
+      if (y < r.y0 - 0.4 || y > r.y1 + 0.4) continue;
+      if (Math.max(x, nx) < r.x0 || Math.min(x, nx) > r.x1 || Math.max(z, nz) < r.z0 || Math.min(z, nz) > r.z1) continue;
+      const ex = r.bx - r.ax, ez = r.bz - r.az, L2 = ex * ex + ez * ez || 1e-6;
+      const s1 = ex * (z - r.az) - ez * (x - r.ax), s2 = ex * (nz - r.az) - ez * (nx - r.ax);
+      if ((s1 > 0) !== (s2 > 0)) { const dx = nx - x, dz = nz - z, den = dx * ez - dz * ex; if (Math.abs(den) > 1e-9) { const u = ((r.ax - x) * dz - (r.az - z) * dx) / den; if (u > -0.08 && u < 1.08) return true; } }
+      const t = clamp(((nx - r.ax) * ex + (nz - r.az) * ez) / L2, 0, 1), dn = Math.hypot(nx - r.ax - ex * t, nz - r.az - ez * t);
+      if (dn < 0.22) { const t0 = clamp(((x - r.ax) * ex + (z - r.az) * ez) / L2, 0, 1), d0 = Math.hypot(x - r.ax - ex * t0, z - r.az - ez * t0); if (dn < d0) return true; }
+    }
+    return false;
+  },
   stay(ag, t) { ag.state = 'stay'; ag.t = t; },
   update(dt) {
     if (!this.list.length) return this.shuffle(dt);
@@ -86023,7 +86050,7 @@ const Agents = {
       else {
         // andando por su nivel: no se cruzan objetos ni bordes de pistas hundidas (nadie flota)
         const y0 = p.flat ? p.y : (ag.y || 0); if (p.flat) ag.y = y0;
-        const gnd = (x, z) => Math.abs(Club.groundAt(x, z) - y0) <= 0.25, bad = (x, z) => !gnd(x, z) || (inside && occ(x, z, y0));
+        const gnd = (x, z) => Math.abs(Club.groundAt(x, z) - y0) <= 0.25 && !this.railHit(ag.x, ag.z, x, z, y0), bad = (x, z) => !gnd(x, z) || (inside && occ(x, z, y0));
         if (!bad(nx, nz) || (gnd(nx, nz) && bad(ag.x, ag.z))) { ok = true; if (ag.side && !bad(ag.x + dx * 0.8, ag.z + dz * 0.8)) ag.side = 0; }
         else {   // rodear el obstáculo siempre por el mismo lado (no se quedan atascados en el borde)
           if (!ag.side) ag.side = Math.random() < 0.5 ? 1 : -1;
@@ -86032,6 +86059,8 @@ const Agents = {
       }
       if (ok) { ag.x = nx; ag.z = nz; ag.stuck = 0; } else ag.stuck += dt;
       if (d < (ag.bestD ?? 1e9) - 0.3 || ag.bestP !== p) { ag.bestD = d; ag.bestP = p; ag.prog = 0; } else if ((ag.prog = (ag.prog || 0) + dt) > 10) { ag.prog = 0; ag.stuck = 9; }
+      if (ag.stuck > 1.2 && ag.path.length > 1 && ag.path[1].y == null && d < 2.2) { ag.path.shift(); ag.stuck = 0; ag.side = 0; continue; }   // punto de paso tapado: sigue con el siguiente
+      if (ag.stuck > 2 && ag.path.length > 1 && ag.path[1].y == null) { ag.path.shift(); ag.stuck = 0; ag.side = 0; continue; }
       if (ag.stuck > 2) { ag.side = 0; ag.path = []; ag.stuck = 0; if (ag.goal) delete ag.goal.level; this.arrived(ag); continue; }
       const ty = Math.atan2(dx, dz); let dy = ty - ag.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); ag.yaw += dy * Math.min(1, dt * 8);
       People.place(ag.i, ag.x, ag.y || 0, ag.z, ag.yaw); People.dirty = true;

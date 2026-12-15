@@ -49,6 +49,11 @@ const Agents = {
       if (z0) { zones.push({ st, chain: [...z0.chain, ...st.path.map(p => Object.assign({}, p))] }); st.used = true; }
     }
     for (const z of zones) this.levels.push(zoneFrom(z.st, z.chain));
+    // barandillas (sueltas, de escaleras y de pistas hundidas) como líneas que nadie cruza
+    this.rails = [];
+    for (const [, o] of Club.items) { const rl = o.R.g.userData.rails; if (!rl) continue; o.R.g.updateMatrixWorld(true); const W = o.R.g.matrixWorld;
+      for (const s of rl) { const a = new V3(s[0], s[1], s[2]).applyMatrix4(W), b = new V3(s[3], s[4], s[5]).applyMatrix4(W);
+        this.rails.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y), x0: Math.min(a.x, b.x) - 0.4, x1: Math.max(a.x, b.x) + 0.4, z0: Math.min(a.z, b.z) - 0.4, z1: Math.max(a.z, b.z) + 0.4 }); } }
     const cap = [70, 150, 260, 380][QN()];
     const ground = People.crowd.filter(c => !c.up && !c.cust);
     const M = Math.min(cap, Math.round(ground.length * 0.45));
@@ -155,6 +160,19 @@ const Agents = {
     ag.path = [{ x: clamp(o.x, -5, 5), z: L.d / 2 + 0.5 }, { x: o.x + o.nx * 2.5, z: o.z + o.nz * 2.5 }, { x: o.x, z: o.z }, { x: o.x - o.nx * 1.4, z: o.z - o.nz * 1.4 }, pt];
     ag.goal = { kind: 'baile', areaTo: a.id }; ag.state = 'walk'; ag.hidden = false; ag.entering = true;
   },
+  // ¿el paso de (x,z) a (nx,nz) cruza una barandilla o se mete encima de ella?
+  railHit(x, z, nx, nz, y) {
+    for (const r of this.rails) {
+      if (y < r.y0 - 0.4 || y > r.y1 + 0.4) continue;
+      if (Math.max(x, nx) < r.x0 || Math.min(x, nx) > r.x1 || Math.max(z, nz) < r.z0 || Math.min(z, nz) > r.z1) continue;
+      const ex = r.bx - r.ax, ez = r.bz - r.az, L2 = ex * ex + ez * ez || 1e-6;
+      const s1 = ex * (z - r.az) - ez * (x - r.ax), s2 = ex * (nz - r.az) - ez * (nx - r.ax);
+      if ((s1 > 0) !== (s2 > 0)) { const dx = nx - x, dz = nz - z, den = dx * ez - dz * ex; if (Math.abs(den) > 1e-9) { const u = ((r.ax - x) * dz - (r.az - z) * dx) / den; if (u > -0.08 && u < 1.08) return true; } }
+      const t = clamp(((nx - r.ax) * ex + (nz - r.az) * ez) / L2, 0, 1), dn = Math.hypot(nx - r.ax - ex * t, nz - r.az - ez * t);
+      if (dn < 0.22) { const t0 = clamp(((x - r.ax) * ex + (z - r.az) * ez) / L2, 0, 1), d0 = Math.hypot(x - r.ax - ex * t0, z - r.az - ez * t0); if (dn < d0) return true; }
+    }
+    return false;
+  },
   stay(ag, t) { ag.state = 'stay'; ag.t = t; },
   update(dt) {
     if (!this.list.length) return this.shuffle(dt);
@@ -178,7 +196,7 @@ const Agents = {
       else {
         // andando por su nivel: no se cruzan objetos ni bordes de pistas hundidas (nadie flota)
         const y0 = p.flat ? p.y : (ag.y || 0); if (p.flat) ag.y = y0;
-        const gnd = (x, z) => Math.abs(Club.groundAt(x, z) - y0) <= 0.25, bad = (x, z) => !gnd(x, z) || (inside && occ(x, z, y0));
+        const gnd = (x, z) => Math.abs(Club.groundAt(x, z) - y0) <= 0.25 && !this.railHit(ag.x, ag.z, x, z, y0), bad = (x, z) => !gnd(x, z) || (inside && occ(x, z, y0));
         if (!bad(nx, nz) || (gnd(nx, nz) && bad(ag.x, ag.z))) { ok = true; if (ag.side && !bad(ag.x + dx * 0.8, ag.z + dz * 0.8)) ag.side = 0; }
         else {   // rodear el obstáculo siempre por el mismo lado (no se quedan atascados en el borde)
           if (!ag.side) ag.side = Math.random() < 0.5 ? 1 : -1;
@@ -187,6 +205,8 @@ const Agents = {
       }
       if (ok) { ag.x = nx; ag.z = nz; ag.stuck = 0; } else ag.stuck += dt;
       if (d < (ag.bestD ?? 1e9) - 0.3 || ag.bestP !== p) { ag.bestD = d; ag.bestP = p; ag.prog = 0; } else if ((ag.prog = (ag.prog || 0) + dt) > 10) { ag.prog = 0; ag.stuck = 9; }
+      if (ag.stuck > 1.2 && ag.path.length > 1 && ag.path[1].y == null && d < 2.2) { ag.path.shift(); ag.stuck = 0; ag.side = 0; continue; }   // punto de paso tapado: sigue con el siguiente
+      if (ag.stuck > 2 && ag.path.length > 1 && ag.path[1].y == null) { ag.path.shift(); ag.stuck = 0; ag.side = 0; continue; }
       if (ag.stuck > 2) { ag.side = 0; ag.path = []; ag.stuck = 0; if (ag.goal) delete ag.goal.level; this.arrived(ag); continue; }
       const ty = Math.atan2(dx, dz); let dy = ty - ag.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); ag.yaw += dy * Math.min(1, dt * 8);
       People.place(ag.i, ag.x, ag.y || 0, ag.z, ag.yaw); People.dirty = true;

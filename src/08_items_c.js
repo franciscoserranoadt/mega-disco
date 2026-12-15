@@ -4,6 +4,7 @@
 const RAIL_MODELS = [['cristal', 'Cristal con LED'], ['metal', 'Tubo cromado'], ['led', 'Tubo de neón'], ['cuerda', 'Cordón VIP dorado'], ['negro', 'Barrotes negros'], ['madera', 'Madera']];
 // segs: [[x0,y0,z0,x1,y1,z1], ...] base de la barandilla; devuelve materiales LED para colorear
 function railBuild(g, segs, model, h) {
+  g.userData.rails = (g.userData.rails || []).concat(segs.map(s => s.slice()));   // para que la gente no las atraviese
   h = h || 1.05; const leds = [];
   const top = new GB(), post = new GB(), glassV = [];
   for (const s of segs) {
@@ -66,10 +67,18 @@ function railJoin(it, segs) {
   const mine0 = railEnds(it), done = new Set();
   // un extremo cerca de una pared se alarga hasta tocarla (sin huecos por los que colarse)
   const walls = []; if (Club.areaObjs) for (const [, o] of Club.areaObjs) if (o.segs) walls.push(...o.segs);
+  // también cuentan las demás barandillas (uniones en T)
+  for (const q of Club.data.items) if (q.type === 'railing' && q !== it && Math.hypot(q.x - it.x, q.z - it.z) < (q.p.len || 4) + (it.p.len || 4) + 8) {
+    const r = q.rot || 0, c = Math.cos(r), s = Math.sin(r), W = (x, z) => [q.x + x * c + z * s, q.z - x * s + z * c];
+    for (const g of railSegs(q)) { const a = W(g[0], g[2]), b = W(g[3], g[5]); walls.push([a[0], a[1], b[0], b[1]]); }
+  }
   const toWall = m => {
     const dx = m.p[0] - m.q[0], dz = m.p[1] - m.q[1], L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L; let best = 1.6;
     for (const w of walls) { const ex = w[2] - w[0], ez = w[3] - w[1], den = ux * ez - uz * ex; if (Math.abs(den) < 1e-4) continue; const t = ((w[0] - m.p[0]) * ez - (w[1] - m.p[1]) * ex) / den, u = ((w[0] - m.p[0]) * uz - (w[1] - m.p[1]) * ux) / den; if (t > -0.3 && t < best && u >= -0.02 && u <= 1.02) best = t; }
-    return best < 1.6 ? [m.p[0] + ux * best, m.p[1] + uz * best] : null;
+    // o hasta el borde de una pista hundida que tenga delante
+    const y0 = Club.groundAt(m.p[0], m.p[1]);
+    for (let t = 0.1; t < Math.min(best, 1.6); t += 0.1) if (Club.groundAt(m.p[0] + ux * t, m.p[1] + uz * t) < y0 - 0.05) { best = Math.max(0, t - 0.08); break; }
+    return best < 1.6 && best > 0.02 ? [m.p[0] + ux * best, m.p[1] + uz * best] : null;
   };
   const setEnd = (m, P) => { const [lx, lz] = Club.toLocal(it, P[0], P[1]), g = segs[m.i]; g[m.e] = lx; g[m.e + 2] = lz; };
   const others = Club.data.items.filter(q => q.type === 'railing' && q !== it && Math.hypot(q.x - it.x, q.z - it.z) < (q.p.len || 4) / 2 + (it.p.len || 4) / 2 + Math.max(q.p.fondo || 3, it.p.fondo || 3) + 1.5);
