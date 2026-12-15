@@ -33,7 +33,7 @@ const Club = {
     for (const it of data.items) this.buildItem(it);
     this.rebuildFloors();
     for (const it of data.items) if (ITEMS[it.type] && ITEMS[it.type].autoH && !it.p.alto) this.rebuildItem(it);
-    for (const it of data.items) { const o = this.items.get(it.id), d = ITEMS[it.type]; if (o && d && (!d.hang || !o.R.g) && Math.abs(this.itemBase(it) - o.base) > 0.01 && !(d.hang && this.ctxFor(it).interior) && it.p.sobre !== 'suelo') this.rebuildItem(it); }
+    for (const it of data.items) { const o = this.items.get(it.id), d = ITEMS[it.type]; if (o && d && (!d.hang || !o.R.g) && Math.abs(this.itemBase(it) - o.base) > 0.01 && it.p.montaje !== 'truss' && !(d.hang && this.ctxFor(it).interior) && it.p.sobre !== 'suelo') this.rebuildItem(it); }
     this.rebuildWalls();
     this.railPass();
     this.dirtyPeople = true;
@@ -267,10 +267,39 @@ const Club = {
     }
   },
   /* ---------- objetos ---------- */
+  // estructuras truss: dónde se engancha una luz
+  trussInfo(q, tx, h) {
+    const o = this.items.get(q.id); if (!o) return null;
+    const L = q.p.len || 6, H = q.p.alto || 6, f = q.p.forma || 'portico', r = q.rot || 0, c = Math.cos(r), s = Math.sin(r);
+    const torre = f === 'torre', lx = torre ? 0 : clamp(tx || 0, -L / 2 + 0.3, L / 2 - 0.3), lz = torre ? 0.38 : 0;
+    const y = torre ? clamp(h != null ? h : o.base + H - 0.6, o.base + 0.8, o.base + H - 0.3) : o.base + H - 0.35;
+    return { q, tx: lx, x: q.x + lx * c + lz * s, z: q.z - lx * s + lz * c, y, rot: r, torre };
+  },
+  trussNear(x, z, maxD = 1.2) {
+    let best = null, bd = maxD;
+    for (const q of this.data.items) { if (q.type !== 'truss' || !this.items.has(q.id)) continue;
+      const [lx, lz] = this.toLocal(q, x, z), L = q.p.len || 6, torre = (q.p.forma || 'portico') === 'torre';
+      const d = torre ? Math.hypot(lx, lz) : Math.abs(lx) <= L / 2 + 0.3 ? Math.abs(lz) : 1e9;
+      if (d < bd) { bd = d; best = this.trussInfo(q, Math.round(lx * 4) / 4); } }
+    return best;
+  },
+  trussFor(it) {
+    if (it.p.montaje !== 'truss') return null;
+    let q = it.p.truss != null && this.data.items.find(t => t.id === it.p.truss && t.type === 'truss');
+    if (!q || !this.items.has(q.id)) { const n = this.trussNear(it.x, it.z, 3); if (!n) return null; q = n.q; it.p.truss = q.id; it.p.tx = n.tx; }
+    return this.trussInfo(q, it.p.tx, it.p.th);
+  },
+  // al mover, girar o cambiar un truss, sus luces van con él
+  trussPass(tr) {
+    if (this._trussPass) return; this._trussPass = true;
+    for (const q of this.data.items.slice()) if (q.p && q.p.montaje === 'truss' && q.p.truss === tr.id && this.items.has(q.id)) { const t = this.trussInfo(tr, q.p.tx, q.p.th); if (t) { q.x = t.x; q.z = t.z; } this.rebuildItem(q); }
+    this._trussPass = false;
+  },
   ctxFor(it) {
     const a = this.areaAt(it.x, it.z);
     const ctx = { area: a, interior: !!(a && a.type === 'interior'), ceil: a && a.type === 'interior' ? a.h : 30, topAt: 0, base: 0 };
     const d = ITEMS[it.type]; if (!d.hang || !ctx.interior) ctx.base = it.p && it.p.sobre === 'suelo' ? 0 : this.itemBase(it);
+    if (d.trussTop && it.p && it.p.montaje === 'truss') { const t = this.trussFor(it); if (t) ctx.base = t.torre ? t.y : t.y + 0.57; }   // encima de la barra del truss
     // altura de lo que haya debajo (escenario, tarima…)
     for (const [, o] of this.items) { if (o.it === it || o.R.top == null) continue; if (this.inFootprint(o.it, it.x, it.z, 0)) ctx.topAt = Math.max(ctx.topAt, o.R.top); }
     return ctx;
@@ -345,6 +374,7 @@ const Club = {
     if (!this._cascade && (was.length || this.isHost(o))) { this._cascade = true; const set = new Set([...was, ...(this.isHost(o) ? [...this.dependents(it), ...this.stepsNear(it)] : [])]); for (const q of set) if (this.items.has(q.id)) this.rebuildItem(q); this._cascade = false; }
     if (it.type === 'stage_steps' && !this._cascade) this.railPass(it);
     if (it.type === 'railing') this.railJoinPass(it);
+    if (it.type === 'truss') this.trussPass(it);
     return o;
   },
   // al poner, mover o cambiar una escalera, las barandillas cercanas abren o cierran su hueco
@@ -379,8 +409,10 @@ const Club = {
     for (const q of deps) if (this.items.has(q.id)) this.rebuildItem(q);
     if (it.type === 'stage_steps') this.railPass(it);
     if (it.type === 'railing') this.railJoinPass(it);
+    if (it.type === 'truss') for (const q of this.data.items.slice()) if (q.p && q.p.truss === it.id && this.items.has(q.id)) { delete q.p.truss; this.rebuildItem(q); }
   },
   moveItem(it, x, z) {
+    if (it.p && it.p.montaje === 'truss') { const n = this.trussNear(x, z, 1.6); if (n) { it.p.truss = n.q.id; it.p.tx = n.tx; x = n.x; z = n.z; } }
     const o = this.items.get(it.id);
     if (this.isHost(o)) { const dx = x - it.x, dz = z - it.z; for (const q of this.onTop(it)) { q.x += dx; q.z += dz; } }
     it.x = x; it.z = z; return this.rebuildItem(it);

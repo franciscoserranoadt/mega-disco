@@ -5,7 +5,8 @@ const CATS = [
   ['efectos', 'Efectos', '💨'], ['piro', 'Pirotecnia', '🎆'], ['baile', 'Bailarines', '💃'], ['barra', 'Barras, VIP y servicios', '🍸'],
   ['deco', 'Decoración', '✨'], ['exterior', 'Exterior', '🌴'], ['estructura', 'Estructura', '🧱']
 ];
-function def(id, o) { o.id = id; o.params = o.params || []; if (o.hang && !o.params.some(p => p.k === 'montaje')) o.params = [...o.params, P_MOUNT]; ITEMS[id] = o; }
+const TRUSS_TOP_SKIP = new Set(['fog_low', 'followspot', 'hazer']);
+function def(id, o) { o.id = id; o.params = o.params || []; if (!o.hang && ['luces', 'laser', 'efectos'].includes(o.cat) && !TRUSS_TOP_SKIP.has(id) && !o.params.some(p => p.k === 'montaje')) { o.trussTop = true; o.params = [...o.params, { k: 'montaje', n: 'Dónde va', t: 'sel', o: [['suelo', 'En el suelo'], ['truss', 'Encima de una estructura truss (la más cercana)']], d: 'suelo' }]; } if (o.hang && !o.params.some(p => p.k === 'montaje')) o.params = [...o.params, P_MOUNT]; if (o.params.some(p => p.k === 'montaje') && !o.params.some(p => p.k === 'th')) o.params = [...o.params, { k: 'th', n: 'Altura en la torre truss (m)', t: 'range', min: 1, max: 20, step: 0.25, d: 4, show: p => p.montaje === 'truss' }]; ITEMS[id] = o; }
 const _col = new THREE.Color(), _col2 = new THREE.Color(), _dir = [0, 0], _v = new V3(), _v2 = new V3();
 
 // objeto con N cabezas móviles en fila

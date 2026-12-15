@@ -30,10 +30,16 @@ function trussGB(gb, a, b, s) {
 function trussMesh(parent, pts, s) { const gb = new GB(); for (let i = 0; i < pts.length - 1; i++) trussGB(gb, pts[i], pts[i + 1], s); const m = mesh(gb.build(), M.truss, parent); return m; }
 
 // altura de montaje para objetos colgados
-function mountH(it, ctx, def) { if (it.p.h) return Math.min(it.p.h, ctx.interior ? ctx.ceil - 0.25 : 99); if (ctx.interior) return Math.max(2.5, ctx.ceil - (it.p.montaje === 'colgado' ? 0.8 : 0.27)); return def || 7; }
-const P_MOUNT = { k: 'montaje', n: 'Montaje', t: 'sel', o: [['techo', 'Empotrado en el techo (sin estructura)'], ['colgado', 'Colgado con estructura']], d: 'techo' };
+function mountH(it, ctx, def) { if (it.p.montaje === 'truss' && typeof Club !== 'undefined' && Club.trussFor) { const t = Club.trussFor(it); if (t) return t.y - (ctx.base || 0); } if (it.p.h) return Math.min(it.p.h, ctx.interior ? ctx.ceil - 0.25 : 99); if (ctx.interior) return Math.max(2.5, ctx.ceil - (it.p.montaje === 'colgado' ? 0.8 : 0.27)); return def || 7; }
+const P_MOUNT = { k: 'montaje', n: 'Montaje', t: 'sel', o: [['techo', 'Empotrado en el techo (sin estructura)'], ['colgado', 'Colgado con estructura'], ['truss', 'En una estructura truss (la más cercana)']], d: 'techo' };
 // soporte: varilla desde el techo (interior) o torre truss desde el suelo (exterior)
 function rig(g, it, ctx, H, wide) {
+  if (it.p.montaje === 'truss' && typeof Club !== 'undefined' && Club.trussFor && Club.trussFor(it)) {   // abrazadera a la barra del truss
+    const t = Club.trussFor(it), gb = new GB();
+    if (t.torre) { bx(gb, 0, H + 0.05, -0.18, 0.12, 0.3, 0.12); bx(gb, 0, H + 0.05, -0.3, 0.3, 0.06, 0.06); }
+    else { gb.cyl(new V3(0, H, 0), new V3(0, H + 0.3, 0), 0.025, 6); bx(gb, 0, H + 0.3, 0, 0.12, 0.08, 0.5); }
+    mesh(gb.build(), M.black, g); return;
+  }
   if (ctx.interior && (it.p.montaje || 'techo') === 'techo') { // pegado al techo: sólo una placa discreta
     const gb = new GB(); bx(gb, 0, ctx.ceil - 0.02, 0, Math.max(0.5, wide || 0.5), 0.04, 0.5);
     if (H < ctx.ceil - 0.6) gb.cyl(new V3(0, H, 0), new V3(0, ctx.ceil, 0), 0.012, 4);

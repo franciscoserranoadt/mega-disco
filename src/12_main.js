@@ -200,14 +200,16 @@ const App = {
       const up = this.placeP.piso === 'arriba';
       B.push([up ? '⬆ ARRIBA' : '⬇ ABAJO', () => { this.placeP.piso = up ? 'abajo' : 'arriba'; this.ghostKey = null; this.updateGhost(); this.placeBar(); }, 'cy']);
     }
+    if (this.canTruss(this.placeType)) B.push([this.placeP.noTruss ? '🏗️ TRUSS: NO' : '🏗️ TRUSS: SÍ', () => { this.placeP.noTruss = !this.placeP.noTruss; this.ghostKey = null; this.updateGhost(); this.placeBar(); }, this.placeP.noTruss ? '' : 'cy']);
     B.push(['✓ COLOCAR', () => this.placeHere(), 'on'], ['✕', () => this.cancelTool()]);
-    const h = d.hang ? ` · altura <b>${fmt(this.ghostH || 0, 1)} m</b>` : (this.ghostP && Club.overLevel(this.ghostP.x, this.ghostP.z) ? ` · <b>${this.placeP.piso === 'arriba' ? 'encima de' : 'debajo de'}</b> la entreplanta` : '');
+    const h = this.ghostTruss ? ` · <b>enganchado al truss</b> a ${fmt(this.ghostH || 0, 1)} m` : d.hang ? ` · altura <b>${fmt(this.ghostH || 0, 1)} m</b>` : (this.ghostP && Club.overLevel(this.ghostP.x, this.ghostP.z) ? ` · <b>${this.placeP.piso === 'arriba' ? 'encima de' : 'debajo de'}</b> la entreplanta` : '');
     UI.showBar(`${d.icon} <b>${d.name}</b>${h}<br><small style="color:var(--mu)">Arrastra el holograma con el dedo y pulsa COLOCAR</small>`, B);
   },
   placeHere() {
     if (!this.ghostOk) return UI.toast('⛔ Fuera de la parcela: muévelo dentro');
     const p = this.ghostP, [x, z] = this.snapXZ(p);
-    const pp = Object.assign({}, this.placeP); if (ITEMS[this.placeType].hang || !Club.overLevel(x, z)) delete pp.piso;
+    const pp = Object.assign({}, this.placeP); delete pp.noTruss; if (ITEMS[this.placeType].hang || !Club.overLevel(x, z)) delete pp.piso;
+    if (this.ghostTruss) { pp.montaje = 'truss'; pp.truss = this.ghostTruss.q.id; pp.tx = this.ghostTruss.tx; if (this.ghostTruss.torre && this.placeP.h) { pp.th = this.placeP.h; delete pp.h; } }
     if (ITEMS[this.placeType].autoH && this.ghostAutoRot != null) pp.orient = 'fija';
     const it = Club.addItem(this.placeType, x, z, this.ghostAutoRot != null ? this.ghostAutoRot : this.placeRot, pp);
     Sound.pop(); vibrate(20); this.lastPlaced = it; UI.refreshTop();
@@ -218,6 +220,7 @@ const App = {
   buildGhostModel(x, z) {
     if (this.ghostModel) { this.ghost.remove(this.ghostModel); this.ghostModel.traverse(m => { if (m.geometry && m.geometry !== BEAM_GEO && m.geometry !== SPOT_GEO && !Object.values(HEAD_GEO).includes(m.geometry)) m.geometry.dispose(); }); this.ghostModel = null; }
     const d = ITEMS[this.placeType], it = { id: -1, type: this.placeType, x, z, rot: this.placeRot, p: Object.assign({}, this.placeP) };
+    if (this.ghostTruss) { const T = this.ghostTruss; Object.assign(it.p, { montaje: 'truss', truss: T.q.id, tx: T.tx }); if (T.torre && it.p.h) { it.p.th = it.p.h; delete it.p.h; } }
     for (const p of d.params) if (it.p[p.k] === undefined && p.d !== undefined) it.p[p.k] = p.d;
     const ctx = Club.ctxFor(it);
     this.ghostH = d.hang ? mountH(it, ctx, 7) : 0;
@@ -247,17 +250,25 @@ const App = {
     else if (this.selArea) { const a = this.selArea; this.selBox.box.set(new V3(a.x, 0, a.z), new V3(a.x + a.w, a.type === 'interior' ? a.h : 3, a.z + a.d)); this.selBox.material.color.set(0xff2bd6); this.selBox.visible = true; }
     else this.selBox.visible = false;
   },
-  snapXZ(p, it) { return [Math.round(p.x * 2) / 2, Math.round(p.z * 2) / 2]; },
+  canTruss(type) { const d = ITEMS[type]; return !!(d && d.params.some(p => p.k === 'montaje')) && Club.data.items.some(q => q.type === 'truss'); },
+  snapXZ(p, it) {
+    const x = Math.round(p.x * 2) / 2, z = Math.round(p.z * 2) / 2;
+    if (!it && this.mode === 'place' && this.canTruss(this.placeType) && !this.placeP.noTruss) {   // cerca de un truss: se engancha a la barra
+      const n = Club.trussNear(p.x, p.z, 1.4); this.ghostTruss = n;
+      if (n) return [n.x, n.z];
+    } else if (!it) this.ghostTruss = null;
+    return [x, z];
+  },
   inLot(x, z) { const L = Club.data.lot; return Math.abs(x) <= L.w / 2 && Math.abs(z) <= L.d / 2; },
   updateGhost(p) {
     if (p) this.ghostP = p; p = this.ghostP; if (!p) return;
     const d = ITEMS[this.placeType]; const [x, z] = this.snapXZ(p);
     const ov = !ITEMS[this.placeType].hang && Club.overLevel(x, z);
     if (ov && this.placeP.piso == null) this.placeP.piso = 'arriba';
-    const a = Club.areaAt(x, z), key = (a ? a.id : 0) + '|' + ov + '|' + JSON.stringify(this.placeP) + (ITEMS[this.placeType].autoH ? '|' + x + ',' + z + ',' + this.placeRot : '');
+    const a = Club.areaAt(x, z), key = (a ? a.id : 0) + '|' + ov + '|' + JSON.stringify(this.placeP) + (this.ghostTruss ? '|T' + this.ghostTruss.q.id + ':' + this.ghostTruss.tx : '') + (ITEMS[this.placeType].autoH ? '|' + x + ',' + z + ',' + this.placeRot : '');
     if (key !== this.ghostKey) { this.ghostKey = key; this.buildGhostModel(x, z); if (this.mode === 'place' && UI.bar.style.display !== 'none') this.placeBar(); }
     const w = d.w, dd = d.d;
-    const gctx = Club.ctxFor({ id: -1, type: this.placeType, x, z, p: Object.assign({}, this.placeP, { piso: ov ? this.placeP.piso : undefined }) });
+    const gctx = Club.ctxFor({ id: -1, type: this.placeType, x, z, p: Object.assign({}, this.placeP, { piso: ov ? this.placeP.piso : undefined }, this.ghostTruss ? { montaje: 'truss', truss: this.ghostTruss.q.id, tx: this.ghostTruss.tx } : {}) });
     this.ghost.position.set(x, gctx.base, z); this.ghost.rotation.y = this.placeRot;
     this.ghostFill.scale.set(w, 1, dd); this.ghostArrow.position.set(0, 0.1, dd / 2 + 0.5);
     const ok = this.ghostOk = this.inLot(x, z); const c = ok ? 0x00ffaa : 0xff3355;
