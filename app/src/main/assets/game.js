@@ -82402,6 +82402,7 @@ const P_MOUNT = { k: 'montaje', n: 'Montaje', t: 'sel', o: [['techo', 'Empotrado
 function rig(g, it, ctx, H, wide) {
   if (it.p.montaje === 'truss' && typeof Club !== 'undefined' && Club.trussFor && Club.trussFor(it)) {   // abrazadera a la barra del truss
     const t = Club.trussFor(it), gb = new GB();
+    if (t.vert && it.p.tvert === 'vertical') return;   // la pone Club.trussVertical
     if (t.side === 'lat') {   // brazo lateral hasta el truss
       const r = it.rot || 0, dx = t.cx - it.x, dz = t.cz - it.z, lx = dx * Math.cos(r) - dz * Math.sin(r), lz = dx * Math.sin(r) + dz * Math.cos(r), y = H + 0.28;
       gb.cyl(new V3(0, H, 0), new V3(0, y, 0), 0.025, 6); gb.cyl(new V3(0, y, 0), new V3(lx * 0.75, y, lz * 0.75), 0.03, 6); bx(gb, lx * 0.75, y, lz * 0.75, 0.14, 0.18, 0.14);
@@ -82624,7 +82625,8 @@ const TRUSS_TOP_SKIP = new Set(['fog_low', 'followspot', 'hazer']);
 function def(id, o) { o.id = id; o.params = o.params || []; if (!o.hang && ['luces', 'laser', 'efectos'].includes(o.cat) && !TRUSS_TOP_SKIP.has(id) && !o.params.some(p => p.k === 'montaje')) { o.trussTop = true; o.params = [...o.params, { k: 'montaje', n: 'Dónde va', t: 'sel', o: [['suelo', 'En el suelo'], ['truss', 'Encima de una estructura truss (la más cercana)']], d: 'suelo' }]; } if (o.hang && !o.params.some(p => p.k === 'montaje')) o.params = [...o.params, P_MOUNT]; if (o.params.some(p => p.k === 'montaje') && !o.params.some(p => p.k === 'th')) o.params = [...o.params,
   { k: 'tpata', n: 'Dónde del truss', t: 'sel', o: [['', 'En la barra de arriba'], ['izq', 'En la pata izquierda'], ['der', 'En la pata derecha']], d: '', show: p => p.montaje === 'truss' },
   { k: 'tlado', n: 'Lado del truss', t: 'sel', o: o.hang ? [['abajo', 'Colgada debajo'], ['delante', 'Lateral delantero'], ['detras', 'Lateral trasero'], ['izq', 'Lateral izquierdo (torres y patas)'], ['der', 'Lateral derecho (torres y patas)']] : [['arriba', 'Encima'], ['delante', 'Lateral delantero'], ['detras', 'Lateral trasero'], ['izq', 'Lateral izquierdo (torres y patas)'], ['der', 'Lateral derecho (torres y patas)']], d: o.hang ? 'abajo' : 'arriba', show: p => p.montaje === 'truss' },
-  { k: 'th', n: 'Altura en torre o pata (m)', t: 'range', min: 1, max: 20, step: 0.25, d: 4, show: p => p.montaje === 'truss' }]; ITEMS[id] = o; }
+  { k: 'th', n: 'Altura en torre o pata (m)', t: 'range', min: 1, max: 20, step: 0.25, d: 4, show: p => p.montaje === 'truss' },
+  { k: 'tvert', n: 'En patas y torres', t: 'sel', o: [['normal', 'Normal'], ['vertical', 'En vertical, a lo largo de la pata']], d: 'normal', show: p => p.montaje === 'truss' }]; ITEMS[id] = o; }
 const _col = new THREE.Color(), _col2 = new THREE.Color(), _dir = [0, 0], _v = new V3(), _v2 = new V3();
 
 // objeto con N cabezas móviles en fila
@@ -84614,6 +84616,24 @@ const Club = {
     }
     return best;
   },
+  // en patas y torres: el aparato se pone en vertical, a lo largo del truss, mirando hacia fuera
+  trussVertical(it, R, ctx, ghost) {
+    if (!it.p || it.p.montaje !== 'truss' || it.p.tvert !== 'vertical' || it.p.ori === 'vertical') return false;
+    const t = this.trussFor(it); if (!t || !t.vert) return false;
+    const d = ITEMS[it.type], r = it.rot || 0, dx = t.x - t.cx, dz = t.z - t.cz, L = Math.hypot(dx, dz) || 1;
+    const ox = (dx * Math.cos(r) - dz * Math.sin(r)) / L, oz = (dx * Math.sin(r) + dz * Math.cos(r)) / L;
+    const out = new V3(ox, 0, oz), X = new V3(0, 1, 0), Y = d.hang ? out.clone().negate() : out.clone(), Z = new V3().crossVectors(X, Y);
+    const py = d.hang ? t.y - ctx.base : 0;
+    const P = new THREE.Matrix4().makeTranslation(0, py, 0).multiply(new THREE.Matrix4().makeBasis(X, Y, Z)).multiply(new THREE.Matrix4().makeTranslation(0, -py, 0));
+    // abrazadera: del centro del aparato a la pata
+    const gb = new GB(), a = new V3(0, py, 0), b = new V3(-ox * 0.35, py, -oz * 0.35);
+    gb.cyl(a, b, 0.035, 6); bx(gb, b.x, py, b.z, 0.16, 0.5, 0.16);
+    const cm = mesh(gb.build(), M.black, R.g); cm.geometry.applyMatrix4(P.clone().invert());
+    R.g.matrixAutoUpdate = false;
+    if (ghost) R.g.matrix.copy(P);
+    else R.g.matrix.compose(R.g.position, R.g.quaternion, R.g.scale).multiply(P);
+    return true;
+  },
   trussAtt(p, n) { p.truss = n.q.id; p.tx = n.tx; p.tlado = n.tlado; p.tpata = n.tpata; if (n.vert) p.th = +n.y.toFixed(2); },
   trussFor(it) {
     if (it.p.montaje !== 'truss') return null;
@@ -84685,6 +84705,7 @@ const Club = {
     let R;
     try { R = d.build(it, ctx); } catch (e) { console.error('build', it.type, e); R = { g: new THREE.Group() }; }
     R.g.position.set(it.x, ctx.base, it.z); R.g.rotation.y = it.rot || 0;
+    this.trussVertical(it, R, ctx, false);
     R.g.traverse(m => { if (m.isMesh && m.material && m.material.isMeshStandardMaterial) { m.castShadow = m.castShadow && QN() >= 2; } });
     this.root.add(R.g); R.g.updateMatrixWorld(true);
     const o = { it, R, base: ctx.base, areaId: ctx.area ? ctx.area.id : 0, box: new THREE.Box3().setFromObject(R.g) };
@@ -85584,6 +85605,7 @@ const App = {
     }
     if (this.canTruss(this.placeType)) {
       B.push([this.placeP.noTruss ? '🏗️ TRUSS: NO' : '🏗️ TRUSS: SÍ', () => { this.placeP.noTruss = !this.placeP.noTruss; this.ghostKey = null; this.updateGhost(); this.placeBar(); }, this.placeP.noTruss ? '' : 'cy']);
+      if (!this.placeP.noTruss && this.ghostTruss && this.ghostTruss.vert) B.push([this.placeP.tvert === 'vertical' ? '⇅ VERTICAL' : '⇆ NORMAL', () => { this.placeP.tvert = this.placeP.tvert === 'vertical' ? 'normal' : 'vertical'; this.ghostKey = null; this.updateGhost(); this.placeBar(); }, 'cy']);
       if (!this.placeP.noTruss && Club.data.items.some(q => q.type === 'truss' && (q.p.forma || 'portico') === 'portico')) B.push([this.placeP.tpataMode ? '↕ EN PATAS' : '↔ EN BARRA', () => { this.placeP.tpataMode = !this.placeP.tpataMode; this.ghostKey = null; this.updateGhost(); this.placeBar(); }, 'cy']);
     }
     B.push(['✓ COLOCAR', () => this.placeHere(), 'on'], ['✕', () => this.cancelTool()]);
@@ -85612,6 +85634,7 @@ const App = {
     this.ghostH = d.hang ? mountH(it, ctx, 7) : 0;
     let R; try { R = d.build(it, ctx); } catch (e) { R = { g: new THREE.Group() }; }
     this.ghostAutoRot = it.rot !== this.placeRot ? it.rot : null; R.g.rotation.y = this.ghostAutoRot != null ? it.rot - this.placeRot : 0;
+    if (this.ghostTruss) Club.trussVertical(it, R, ctx, true);
     try { R.dispose && R.dispose(); } catch (e) { }
     if (!this.holoMat) { this.holoMat = new THREE.MeshBasicMaterial({ color: 0x00ffaa, transparent: true, opacity: 0.4, depthWrite: false, fog: false }); this.holoPts = new THREE.PointsMaterial({ color: 0x00ffaa, size: 0.2, transparent: true, opacity: 0.6, fog: false }); }
     R.g.traverse(m => { if (m.isMesh) { m.material = this.holoMat; m.castShadow = m.receiveShadow = false; } else if (m.isPoints) m.material = this.holoPts; else if (m.isSprite) m.visible = false; });

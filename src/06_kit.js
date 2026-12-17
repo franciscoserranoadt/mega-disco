@@ -36,6 +36,7 @@ const P_MOUNT = { k: 'montaje', n: 'Montaje', t: 'sel', o: [['techo', 'Empotrado
 function rig(g, it, ctx, H, wide) {
   if (it.p.montaje === 'truss' && typeof Club !== 'undefined' && Club.trussFor && Club.trussFor(it)) {   // abrazadera a la barra del truss
     const t = Club.trussFor(it), gb = new GB();
+    if (t.vert && it.p.tvert === 'vertical') return;   // la pone Club.trussVertical
     if (t.side === 'lat') {   // brazo lateral hasta el truss
       const r = it.rot || 0, dx = t.cx - it.x, dz = t.cz - it.z, lx = dx * Math.cos(r) - dz * Math.sin(r), lz = dx * Math.sin(r) + dz * Math.cos(r), y = H + 0.28;
       gb.cyl(new V3(0, H, 0), new V3(0, y, 0), 0.025, 6); gb.cyl(new V3(0, y, 0), new V3(lx * 0.75, y, lz * 0.75), 0.03, 6); bx(gb, lx * 0.75, y, lz * 0.75, 0.14, 0.18, 0.14);

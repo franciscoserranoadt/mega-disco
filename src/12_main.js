@@ -203,6 +203,7 @@ const App = {
     }
     if (this.canTruss(this.placeType)) {
       B.push([this.placeP.noTruss ? '🏗️ TRUSS: NO' : '🏗️ TRUSS: SÍ', () => { this.placeP.noTruss = !this.placeP.noTruss; this.ghostKey = null; this.updateGhost(); this.placeBar(); }, this.placeP.noTruss ? '' : 'cy']);
+      if (!this.placeP.noTruss && this.ghostTruss && this.ghostTruss.vert) B.push([this.placeP.tvert === 'vertical' ? '⇅ VERTICAL' : '⇆ NORMAL', () => { this.placeP.tvert = this.placeP.tvert === 'vertical' ? 'normal' : 'vertical'; this.ghostKey = null; this.updateGhost(); this.placeBar(); }, 'cy']);
       if (!this.placeP.noTruss && Club.data.items.some(q => q.type === 'truss' && (q.p.forma || 'portico') === 'portico')) B.push([this.placeP.tpataMode ? '↕ EN PATAS' : '↔ EN BARRA', () => { this.placeP.tpataMode = !this.placeP.tpataMode; this.ghostKey = null; this.updateGhost(); this.placeBar(); }, 'cy']);
     }
     B.push(['✓ COLOCAR', () => this.placeHere(), 'on'], ['✕', () => this.cancelTool()]);
@@ -231,6 +232,7 @@ const App = {
     this.ghostH = d.hang ? mountH(it, ctx, 7) : 0;
     let R; try { R = d.build(it, ctx); } catch (e) { R = { g: new THREE.Group() }; }
     this.ghostAutoRot = it.rot !== this.placeRot ? it.rot : null; R.g.rotation.y = this.ghostAutoRot != null ? it.rot - this.placeRot : 0;
+    if (this.ghostTruss) Club.trussVertical(it, R, ctx, true);
     try { R.dispose && R.dispose(); } catch (e) { }
     if (!this.holoMat) { this.holoMat = new THREE.MeshBasicMaterial({ color: 0x00ffaa, transparent: true, opacity: 0.4, depthWrite: false, fog: false }); this.holoPts = new THREE.PointsMaterial({ color: 0x00ffaa, size: 0.2, transparent: true, opacity: 0.6, fog: false }); }
     R.g.traverse(m => { if (m.isMesh) { m.material = this.holoMat; m.castShadow = m.receiveShadow = false; } else if (m.isPoints) m.material = this.holoPts; else if (m.isSprite) m.visible = false; });

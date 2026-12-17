@@ -303,6 +303,24 @@ const Club = {
     }
     return best;
   },
+  // en patas y torres: el aparato se pone en vertical, a lo largo del truss, mirando hacia fuera
+  trussVertical(it, R, ctx, ghost) {
+    if (!it.p || it.p.montaje !== 'truss' || it.p.tvert !== 'vertical' || it.p.ori === 'vertical') return false;
+    const t = this.trussFor(it); if (!t || !t.vert) return false;
+    const d = ITEMS[it.type], r = it.rot || 0, dx = t.x - t.cx, dz = t.z - t.cz, L = Math.hypot(dx, dz) || 1;
+    const ox = (dx * Math.cos(r) - dz * Math.sin(r)) / L, oz = (dx * Math.sin(r) + dz * Math.cos(r)) / L;
+    const out = new V3(ox, 0, oz), X = new V3(0, 1, 0), Y = d.hang ? out.clone().negate() : out.clone(), Z = new V3().crossVectors(X, Y);
+    const py = d.hang ? t.y - ctx.base : 0;
+    const P = new THREE.Matrix4().makeTranslation(0, py, 0).multiply(new THREE.Matrix4().makeBasis(X, Y, Z)).multiply(new THREE.Matrix4().makeTranslation(0, -py, 0));
+    // abrazadera: del centro del aparato a la pata
+    const gb = new GB(), a = new V3(0, py, 0), b = new V3(-ox * 0.35, py, -oz * 0.35);
+    gb.cyl(a, b, 0.035, 6); bx(gb, b.x, py, b.z, 0.16, 0.5, 0.16);
+    const cm = mesh(gb.build(), M.black, R.g); cm.geometry.applyMatrix4(P.clone().invert());
+    R.g.matrixAutoUpdate = false;
+    if (ghost) R.g.matrix.copy(P);
+    else R.g.matrix.compose(R.g.position, R.g.quaternion, R.g.scale).multiply(P);
+    return true;
+  },
   trussAtt(p, n) { p.truss = n.q.id; p.tx = n.tx; p.tlado = n.tlado; p.tpata = n.tpata; if (n.vert) p.th = +n.y.toFixed(2); },
   trussFor(it) {
     if (it.p.montaje !== 'truss') return null;
@@ -374,6 +392,7 @@ const Club = {
     let R;
     try { R = d.build(it, ctx); } catch (e) { console.error('build', it.type, e); R = { g: new THREE.Group() }; }
     R.g.position.set(it.x, ctx.base, it.z); R.g.rotation.y = it.rot || 0;
+    this.trussVertical(it, R, ctx, false);
     R.g.traverse(m => { if (m.isMesh && m.material && m.material.isMeshStandardMaterial) { m.castShadow = m.castShadow && QN() >= 2; } });
     this.root.add(R.g); R.g.updateMatrixWorld(true);
     const o = { it, R, base: ctx.base, areaId: ctx.area ? ctx.area.id : 0, box: new THREE.Box3().setFromObject(R.g) };

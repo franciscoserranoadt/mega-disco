@@ -9,7 +9,8 @@ const TRUSS_TOP_SKIP = new Set(['fog_low', 'followspot', 'hazer']);
 function def(id, o) { o.id = id; o.params = o.params || []; if (!o.hang && ['luces', 'laser', 'efectos'].includes(o.cat) && !TRUSS_TOP_SKIP.has(id) && !o.params.some(p => p.k === 'montaje')) { o.trussTop = true; o.params = [...o.params, { k: 'montaje', n: 'Dónde va', t: 'sel', o: [['suelo', 'En el suelo'], ['truss', 'Encima de una estructura truss (la más cercana)']], d: 'suelo' }]; } if (o.hang && !o.params.some(p => p.k === 'montaje')) o.params = [...o.params, P_MOUNT]; if (o.params.some(p => p.k === 'montaje') && !o.params.some(p => p.k === 'th')) o.params = [...o.params,
   { k: 'tpata', n: 'Dónde del truss', t: 'sel', o: [['', 'En la barra de arriba'], ['izq', 'En la pata izquierda'], ['der', 'En la pata derecha']], d: '', show: p => p.montaje === 'truss' },
   { k: 'tlado', n: 'Lado del truss', t: 'sel', o: o.hang ? [['abajo', 'Colgada debajo'], ['delante', 'Lateral delantero'], ['detras', 'Lateral trasero'], ['izq', 'Lateral izquierdo (torres y patas)'], ['der', 'Lateral derecho (torres y patas)']] : [['arriba', 'Encima'], ['delante', 'Lateral delantero'], ['detras', 'Lateral trasero'], ['izq', 'Lateral izquierdo (torres y patas)'], ['der', 'Lateral derecho (torres y patas)']], d: o.hang ? 'abajo' : 'arriba', show: p => p.montaje === 'truss' },
-  { k: 'th', n: 'Altura en torre o pata (m)', t: 'range', min: 1, max: 20, step: 0.25, d: 4, show: p => p.montaje === 'truss' }]; ITEMS[id] = o; }
+  { k: 'th', n: 'Altura en torre o pata (m)', t: 'range', min: 1, max: 20, step: 0.25, d: 4, show: p => p.montaje === 'truss' },
+  { k: 'tvert', n: 'En patas y torres', t: 'sel', o: [['normal', 'Normal'], ['vertical', 'En vertical, a lo largo de la pata']], d: 'normal', show: p => p.montaje === 'truss' }]; ITEMS[id] = o; }
 const _col = new THREE.Color(), _col2 = new THREE.Color(), _dir = [0, 0], _v = new V3(), _v2 = new V3();
 
 // objeto con N cabezas móviles en fila
