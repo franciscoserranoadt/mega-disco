@@ -67,7 +67,7 @@ const CSS = `
 .chip{pointer-events:auto;background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:4px 10px;font-size:12px;line-height:1.3;backdrop-filter:blur(8px)}
 .help li{margin:6px 0;color:var(--tx)} .help b{color:var(--cy)}
 `;
-const LIVE_KEYS = new Set(['amp', 'incl', 'fase', 'zoom', 'gobo', 'prisma', 'haz', 'ccol', 'unico', 'c1', 'c2', 'aper', 'gros', 'parp', 'puntos', 'barre', 'dots', 'tam', 'seg', 'fig', 'anim', 'tcol', 'tvel', 'tfondo', 'giro', 'gvel', 'ldim', 'lcm', 'lcol', 'lcol2', 'lmov', 'lvel', 'lfx', 'llc', 'lpat', 'lact', 'lvel2', 'ldim2', 'sco2', 'sfire', 'cmode', 'color2', 'mov', 'pan', 'tilt', 'vel', 'fx', 'dim', 'trig', 'lc', 'pat', 'act', 'dens', 'ang', 'cc', 'parp', 'luz', 'fxp', 'beng']);
+const LIVE_KEYS = new Set(['rec', 'pos', 'amp', 'incl', 'fase', 'zoom', 'gobo', 'prisma', 'haz', 'ccol', 'unico', 'c1', 'c2', 'aper', 'gros', 'parp', 'puntos', 'barre', 'dots', 'tam', 'seg', 'fig', 'anim', 'tcol', 'tvel', 'tfondo', 'giro', 'gvel', 'ldim', 'lcm', 'lcol', 'lcol2', 'lmov', 'lvel', 'lfx', 'llc', 'lpat', 'lact', 'lvel2', 'ldim2', 'sco2', 'sfire', 'cmode', 'color2', 'mov', 'pan', 'tilt', 'vel', 'fx', 'dim', 'trig', 'lc', 'pat', 'act', 'dens', 'ang', 'cc', 'parp', 'luz', 'fxp', 'beng']);
 const COLOR_REBUILD = new Set(['stilts', 'sofa', 'lamp', 'fairy', 'pergola', 'tree', 'balibed', 'umbrella', 'letters', 'dancers', 'led_dancers', 'gerb']);
 
 const UI = {
@@ -97,6 +97,13 @@ const UI = {
       const b = this.btn(fx, ic, () => { if (k !== 'strobe') Show.fire(k); }, 'ic'); b.title = t;
       if (k === 'strobe') { b.onpointerdown = () => { Show.held.strobe = Show.manual.strobe = true; }; b.onpointerup = b.onpointerleave = b.onpointercancel = () => { Show.held.strobe = false; }; }
     }
+    // escenas de truss: todos arriba, abajo, ola, automático, caos
+    const tb = this.btn(fx, '🏗️', () => {
+      const i = TRUSS_SCENES.findIndex(x => x[0] === (Club.data.trussScene || null)), n = TRUSS_SCENES[(i + 1) % TRUSS_SCENES.length];
+      Club.data.trussScene = n[0]; tb.classList.toggle('on', !!n[0]);
+      const hung = Club.data.items.filter(q => q.type === 'truss' && TRUSS_SUJ(q) === 'techo').length;
+      this.toast('Truss: ' + n[1] + (hung ? '' : ' · (pon algún truss colgado del techo)'));
+    }, 'ic'); tb.title = 'Movimiento de los truss colgados';
     // categorías
     const cats = this.catsEl = el('div', null, null, hud); cats.id = 'cats';
     this.catBtns = {};

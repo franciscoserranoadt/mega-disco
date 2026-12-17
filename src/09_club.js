@@ -271,35 +271,55 @@ const Club = {
   // estructuras truss: dónde se engancha una luz. a = { tx, th, tlado, tpata }
   //  barra (pórtico u horizontal): abajo (colgada), arriba, delante, detrás
   //  pata del pórtico (izq/der) o torre: delante, detrás, izquierda, derecha · a la altura th
+  trussGeo(q) { const o = this.items.get(q.id); if (!o) return null; return { o, G: trussG(q, this.ctxFor(q).ceil) }; },
   trussInfo(q, a) {
-    const o = this.items.get(q.id); if (!o) return null; a = a || {};
-    const L = q.p.len || 6, H = q.p.alto || 6, f = q.p.forma || 'portico', r = q.rot || 0, c = Math.cos(r), s = Math.sin(r);
-    const torre = f === 'torre', pata = !torre && f === 'portico' && (a.tpata === 'izq' || a.tpata === 'der') ? a.tpata : '';
+    const T = this.trussGeo(q); if (!T) return null; const { o, G } = T; a = a || {};
+    const r = q.rot || 0, c = Math.cos(r), s = Math.sin(r), W = (x, z) => [q.x + x * c + z * s, q.z - x * s + z * c];
+    const L = G.L, OFF = 0.4;
+    if (G.kind === 'forma') {
+      const ts = a.ts != null ? a.ts : G.closed ? 0 : ((a.tx || 0) + L / 2) / L, A = G.at(ts);
+      let lado = a.tlado || 'abajo'; if (lado === 'izq' || lado === 'der') lado = 'delante';
+      let lx = A.p.x, ly = A.p.y, lz = A.p.z;
+      if (lado === 'abajo') ly -= 0.35; else if (lado === 'arriba') ly += 0.22; else { const k = lado === 'delante' ? OFF : -OFF; lx += A.r.x * k; lz += A.r.z * k; ly -= 0.15; }
+      const P = W(lx, lz), C = W(A.p.x, A.p.z);
+      return { q, ts, tx: G.closed ? 0 : ts * L - L / 2, tlado: lado, tpata: '', x: P[0], z: P[1], cx: C[0], cz: C[1], y: o.base + ly, rot: r, torre: false, vert: false, side: lado === 'abajo' || lado === 'arriba' ? lado : 'lat' };
+    }
+    const torre = G.kind === 'torre', pata = !torre && (a.tpata === 'izq' || a.tpata === 'der') ? a.tpata : '';
     const vert = torre || !!pata;
     let lado = a.tlado || (vert ? 'delante' : 'abajo');
     if (vert && (lado === 'abajo' || lado === 'arriba')) lado = 'delante';
     if (!vert && (lado === 'izq' || lado === 'der')) lado = 'delante';
     const cx = torre ? 0 : pata ? (pata === 'izq' ? -L / 2 : L / 2) : clamp(a.tx || 0, -L / 2 + 0.3, L / 2 - 0.3);
-    const OFF = 0.4, off = { delante: [0, OFF], detras: [0, -OFF], izq: [-OFF, 0], der: [OFF, 0], abajo: [0, 0], arriba: [0, 0] }[lado] || [0, 0];
-    const lx = cx + off[0], lz = off[1];
-    const beamY = o.base + H;
-    const y = vert ? clamp(a.th != null ? a.th : o.base + H * 0.6, o.base + 0.8, o.base + H - 0.4)
+    const off = { delante: [0, OFF], detras: [0, -OFF], izq: [-OFF, 0], der: [OFF, 0], abajo: [0, 0], arriba: [0, 0] }[lado] || [0, 0];
+    const lx = cx + off[0], lz = off[1], beamY = o.base + G.H;
+    const y0 = torre ? o.base + G.y0 : o.base, y1 = torre ? o.base + G.y1 : o.base + G.H;
+    const y = vert ? clamp(a.th != null ? a.th : (y0 + y1) / 2, y0 + 0.6, y1 - 0.4)
       : lado === 'abajo' ? beamY - 0.35 : lado === 'arriba' ? beamY + 0.22 : beamY - 0.15;
-    const W = (x, z) => [q.x + x * c + z * s, q.z - x * s + z * c], P = W(lx, lz), C = W(cx, 0);
+    const P = W(lx, lz), C = W(cx, 0);
     return { q, tx: vert ? 0 : cx, tlado: lado, tpata: pata, x: P[0], z: P[1], cx: C[0], cz: C[1], y, rot: r, torre, vert, side: lado === 'abajo' || lado === 'arriba' ? lado : 'lat' };
   },
   trussNear(x, z, maxD = 1.2, mode) {
-    let best = null, bd = maxD;
+    let best = null, bd = maxD; mode = mode || {};
     for (const q of this.data.items) { if (q.type !== 'truss' || !this.items.has(q.id)) continue;
-      const [lx, lz] = this.toLocal(q, x, z), L = q.p.len || 6, f = q.p.forma || 'portico', torre = f === 'torre';
+      const T = this.trussGeo(q); if (!T) continue; const G = T.G;
+      const [lx, lz] = this.toLocal(q, x, z), L = G.L;
       const sideOf = (dx, dz) => Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 'der' : 'izq') : (dz < 0 ? 'detras' : 'delante');
-      if (torre) { const d = Math.hypot(lx, lz); if (d < bd) { bd = d; best = this.trussInfo(q, { tlado: sideOf(lx, lz), th: mode && mode.th }); } continue; }
-      if (mode && mode.pata && f === 'portico') {
-        for (const side of ['izq', 'der']) { const px = side === 'izq' ? -L / 2 : L / 2, d = Math.hypot(lx - px, lz); if (d < bd) { bd = d; best = this.trussInfo(q, { tpata: side, tlado: sideOf(lx - px, lz), th: mode.th }); } }
+      if (G.kind === 'torre') { const d = Math.hypot(lx, lz); if (d < bd) { bd = d; best = this.trussInfo(q, { tlado: sideOf(lx, lz), th: mode.th }); } continue; }
+      if (G.kind === 'portico') {
+        if (mode.pata) { for (const side of ['izq', 'der']) { const px = side === 'izq' ? -L / 2 : L / 2, d = Math.hypot(lx - px, lz); if (d < bd) { bd = d; best = this.trussInfo(q, { tpata: side, tlado: sideOf(lx - px, lz), th: mode.th }); } } continue; }
+        const d = Math.abs(lx) <= L / 2 + 0.3 ? Math.abs(lz) : 1e9;
+        if (d < bd) { bd = d; const lado = mode.top ? 'arriba' : lz > 0.3 ? 'delante' : lz < -0.3 ? 'detras' : (mode.lado && !['izq', 'der'].includes(mode.lado) ? mode.lado : 'abajo'); best = this.trussInfo(q, { tx: Math.round(lx * 4) / 4, tlado: lado }); }
         continue;
       }
-      const d = Math.abs(lx) <= L / 2 + 0.3 ? Math.abs(lz) : 1e9;
-      if (d < bd) { bd = d; const lado = mode && mode.top ? 'arriba' : lz > 0.3 ? 'delante' : lz < -0.3 ? 'detras' : (mode && mode.lado) || 'abajo'; best = this.trussInfo(q, { tx: Math.round(lx * 4) / 4, tlado: lado }); }
+      // barras, aros, triángulos, cuadrados (también inclinados)
+      const N = Math.max(24, Math.round(G.total / 0.25));
+      let bi = -1, bdd = bd;
+      for (let i = 0; i <= N; i++) { const A = G.at(i / N), d = Math.hypot(A.p.x - lx, A.p.z - lz); if (d < bdd) { bdd = d; bi = i; } }
+      if (bi >= 0) {
+        bd = bdd; const ts = G.closed ? bi / N : Math.round((bi / N) * L * 4) / (L * 4), A = G.at(ts), dr = (lx - A.p.x) * A.r.x + (lz - A.p.z) * A.r.z;
+        const lado = mode.top ? 'arriba' : dr > 0.3 ? 'delante' : dr < -0.3 ? 'detras' : (mode.lado && !['izq', 'der'].includes(mode.lado) ? mode.lado : 'abajo');
+        best = this.trussInfo(q, { ts, tlado: lado });
+      }
     }
     return best;
   },
@@ -321,7 +341,7 @@ const Club = {
     else R.g.matrix.compose(R.g.position, R.g.quaternion, R.g.scale).multiply(P);
     return true;
   },
-  trussAtt(p, n) { p.truss = n.q.id; p.tx = n.tx; p.tlado = n.tlado; p.tpata = n.tpata; if (n.vert) p.th = +n.y.toFixed(2); },
+  trussAtt(p, n) { p.truss = n.q.id; p.tx = n.tx; p.tlado = n.tlado; p.tpata = n.tpata; if (n.ts != null) p.ts = +n.ts.toFixed(4); else delete p.ts; if (n.vert) p.th = +n.y.toFixed(2); },
   trussFor(it) {
     if (it.p.montaje !== 'truss') return null;
     let q = it.p.truss != null && this.data.items.find(t => t.id === it.p.truss && t.type === 'truss');
