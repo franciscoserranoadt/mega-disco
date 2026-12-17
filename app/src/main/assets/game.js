@@ -81897,6 +81897,14 @@ void main(){
   gl_FragColor = vec4(color * a, 1.0);
 }`;
 const _bq = new THREE.Quaternion(), _down = new V3(0, -1, 0), _bv = new V3(), _bv2 = new V3();
+// distancia hasta el suelo real (baja también al fondo de las pistas hundidas)
+function floorT(o, d, fy, off) {
+  if (d.y >= -0.01) return 1e9;
+  fy = fy || 0; off = off || 0.01;
+  let t = (o.y - fy - off) / -d.y;
+  if (typeof Club !== 'undefined' && Club.groundAt) for (let k = 0; k < 4; k++) { const g = Club.groundAt(o.x + d.x * t, o.z + d.z * t); if (g < fy - 0.05) { fy = g; t = (o.y - fy - off) / -d.y; } else break; }
+  floorT.y = fy; return t;
+}
 class Beam {
   constructor(opt) {
     opt = opt || {};
@@ -81918,7 +81926,7 @@ class Beam {
     let L = this.maxLen;
     const fy = floorY != null ? floorY : 0;
     let hitFloor = false;
-    if (dir.y < -0.01) { const t = (o.y - fy - 0.01) / -dir.y; if (t < L) { L = t; hitFloor = true; } }
+    let gy = fy; if (dir.y < -0.01) { const t = floorT(o, dir, fy, 0.01); gy = floorT.y; if (t < L) { L = t; hitFloor = true; } }
     if (box) { const t = rayBoxExit(o, dir, box); if (t < L) { L = Math.max(0.2, t); hitFloor = false; } }
     m.position.copy(o); _bq.setFromUnitVectors(_down, dir); m.quaternion.copy(_bq);
     const w = Math.max(0.03, L * this.spread);
@@ -81931,7 +81939,7 @@ class Beam {
       const s = this.spot;
       if (hitFloor) {
         s.visible = true;
-        s.position.set(o.x + dir.x * L, fy + 0.025, o.z + dir.z * L);
+        s.position.set(o.x + dir.x * L, gy + 0.025, o.z + dir.z * L);
         const r = Math.max(0.15, L * this.spread * 1.1), el = 1 / Math.max(0.25, -dir.y);
         s.rotation.set(-Math.PI / 2, 0, -Math.atan2(dir.z, dir.x));
         s.scale.set(r * el, r, 1);
@@ -82394,8 +82402,10 @@ const P_MOUNT = { k: 'montaje', n: 'Montaje', t: 'sel', o: [['techo', 'Empotrado
 function rig(g, it, ctx, H, wide) {
   if (it.p.montaje === 'truss' && typeof Club !== 'undefined' && Club.trussFor && Club.trussFor(it)) {   // abrazadera a la barra del truss
     const t = Club.trussFor(it), gb = new GB();
-    if (t.torre) { bx(gb, 0, H + 0.05, -0.18, 0.12, 0.3, 0.12); bx(gb, 0, H + 0.05, -0.3, 0.3, 0.06, 0.06); }
-    else { gb.cyl(new V3(0, H, 0), new V3(0, H + 0.3, 0), 0.025, 6); bx(gb, 0, H + 0.3, 0, 0.12, 0.08, 0.5); }
+    if (t.side === 'lat') {   // brazo lateral hasta el truss
+      const r = it.rot || 0, dx = t.cx - it.x, dz = t.cz - it.z, lx = dx * Math.cos(r) - dz * Math.sin(r), lz = dx * Math.sin(r) + dz * Math.cos(r), y = H + 0.28;
+      gb.cyl(new V3(0, H, 0), new V3(0, y, 0), 0.025, 6); gb.cyl(new V3(0, y, 0), new V3(lx * 0.75, y, lz * 0.75), 0.03, 6); bx(gb, lx * 0.75, y, lz * 0.75, 0.14, 0.18, 0.14);
+    } else { gb.cyl(new V3(0, H, 0), new V3(0, H + 0.3, 0), 0.025, 6); bx(gb, 0, H + 0.3, 0, 0.12, 0.08, 0.5); }
     mesh(gb.build(), M.black, g); return;
   }
   if (ctx.interior && (it.p.montaje || 'techo') === 'techo') { // pegado al techo: sólo una placa discreta
@@ -82611,7 +82621,10 @@ const CATS = [
   ['deco', 'Decoración', '✨'], ['exterior', 'Exterior', '🌴'], ['estructura', 'Estructura', '🧱']
 ];
 const TRUSS_TOP_SKIP = new Set(['fog_low', 'followspot', 'hazer']);
-function def(id, o) { o.id = id; o.params = o.params || []; if (!o.hang && ['luces', 'laser', 'efectos'].includes(o.cat) && !TRUSS_TOP_SKIP.has(id) && !o.params.some(p => p.k === 'montaje')) { o.trussTop = true; o.params = [...o.params, { k: 'montaje', n: 'Dónde va', t: 'sel', o: [['suelo', 'En el suelo'], ['truss', 'Encima de una estructura truss (la más cercana)']], d: 'suelo' }]; } if (o.hang && !o.params.some(p => p.k === 'montaje')) o.params = [...o.params, P_MOUNT]; if (o.params.some(p => p.k === 'montaje') && !o.params.some(p => p.k === 'th')) o.params = [...o.params, { k: 'th', n: 'Altura en la torre truss (m)', t: 'range', min: 1, max: 20, step: 0.25, d: 4, show: p => p.montaje === 'truss' }]; ITEMS[id] = o; }
+function def(id, o) { o.id = id; o.params = o.params || []; if (!o.hang && ['luces', 'laser', 'efectos'].includes(o.cat) && !TRUSS_TOP_SKIP.has(id) && !o.params.some(p => p.k === 'montaje')) { o.trussTop = true; o.params = [...o.params, { k: 'montaje', n: 'Dónde va', t: 'sel', o: [['suelo', 'En el suelo'], ['truss', 'Encima de una estructura truss (la más cercana)']], d: 'suelo' }]; } if (o.hang && !o.params.some(p => p.k === 'montaje')) o.params = [...o.params, P_MOUNT]; if (o.params.some(p => p.k === 'montaje') && !o.params.some(p => p.k === 'th')) o.params = [...o.params,
+  { k: 'tpata', n: 'Dónde del truss', t: 'sel', o: [['', 'En la barra de arriba'], ['izq', 'En la pata izquierda'], ['der', 'En la pata derecha']], d: '', show: p => p.montaje === 'truss' },
+  { k: 'tlado', n: 'Lado del truss', t: 'sel', o: o.hang ? [['abajo', 'Colgada debajo'], ['delante', 'Lateral delantero'], ['detras', 'Lateral trasero'], ['izq', 'Lateral izquierdo (torres y patas)'], ['der', 'Lateral derecho (torres y patas)']] : [['arriba', 'Encima'], ['delante', 'Lateral delantero'], ['detras', 'Lateral trasero'], ['izq', 'Lateral izquierdo (torres y patas)'], ['der', 'Lateral derecho (torres y patas)']], d: o.hang ? 'abajo' : 'arriba', show: p => p.montaje === 'truss' },
+  { k: 'th', n: 'Altura en torre o pata (m)', t: 'range', min: 1, max: 20, step: 0.25, d: 4, show: p => p.montaje === 'truss' }]; ITEMS[id] = o; }
 const _col = new THREE.Color(), _col2 = new THREE.Color(), _dir = [0, 0], _v = new V3(), _v2 = new V3();
 
 // objeto con N cabezas móviles en fila
@@ -82957,7 +82970,7 @@ function laserItem(it, ctx, opt) {
           if (opt.floor && tilt < 1.4) tilt = Math.PI - tilt;  // desde el suelo, hacia arriba
           const st = Math.sin(tilt);
           d.set(st * Math.sin(pan), -Math.cos(tilt), st * Math.cos(pan)).applyQuaternion(q);
-          let len = maxL; if (d.y < -0.01) len = Math.min(len, (o.y - 0.03) / -d.y); if (S.box) len = Math.min(len, rayBoxExit(o, d, S.box));
+          let len = maxL; if (d.y < -0.01) len = Math.min(len, floorT(o, d, 0, 0.03)); if (S.box) len = Math.min(len, rayBoxExit(o, d, S.box));
           laserColor(it, S, i, _col);
           L.add(o, d, Math.max(0.3, len), _col, (opt.w || 0.03) * (it.p.gros || 1));
         }
@@ -82985,7 +82998,7 @@ def('laser_curtain', {
           const x = (i / (n - 1) - 0.5) * 3.8, w = Math.sin(S.t * 2 + i * 0.4) * 0.12;
           o.set(x, H - 0.07, 0).applyMatrix4(g.matrixWorld); d.set(w, -1, Math.sin(S.beat * Math.PI / 2) * 0.25).normalize().transformDirection(g.matrixWorld);
           const show = S.sec !== 'drop' || fract(S.beat * 2 + i / n) < 0.6;
-          if (show) { laserColor(it, S, i, _col); L.add(o, d, (o.y - 0.03) / Math.max(0.2, -d.y), _col, 0.025); }
+          if (show) { laserColor(it, S, i, _col); L.add(o, d, d.y < -0.2 ? floorT(o, d, 0, 0.03) : (o.y - 0.03) / 0.2, _col, 0.025); }
         }
         L.end(on * 1.3);
       }, dispose() { L.dispose(); }
@@ -84566,38 +84579,59 @@ const Club = {
   },
   /* ---------- objetos ---------- */
   // estructuras truss: dónde se engancha una luz
-  trussInfo(q, tx, h) {
-    const o = this.items.get(q.id); if (!o) return null;
+  // estructuras truss: dónde se engancha una luz. a = { tx, th, tlado, tpata }
+  //  barra (pórtico u horizontal): abajo (colgada), arriba, delante, detrás
+  //  pata del pórtico (izq/der) o torre: delante, detrás, izquierda, derecha · a la altura th
+  trussInfo(q, a) {
+    const o = this.items.get(q.id); if (!o) return null; a = a || {};
     const L = q.p.len || 6, H = q.p.alto || 6, f = q.p.forma || 'portico', r = q.rot || 0, c = Math.cos(r), s = Math.sin(r);
-    const torre = f === 'torre', lx = torre ? 0 : clamp(tx || 0, -L / 2 + 0.3, L / 2 - 0.3), lz = torre ? 0.38 : 0;
-    const y = torre ? clamp(h != null ? h : o.base + H - 0.6, o.base + 0.8, o.base + H - 0.3) : o.base + H - 0.35;
-    return { q, tx: lx, x: q.x + lx * c + lz * s, z: q.z - lx * s + lz * c, y, rot: r, torre };
+    const torre = f === 'torre', pata = !torre && f === 'portico' && (a.tpata === 'izq' || a.tpata === 'der') ? a.tpata : '';
+    const vert = torre || !!pata;
+    let lado = a.tlado || (vert ? 'delante' : 'abajo');
+    if (vert && (lado === 'abajo' || lado === 'arriba')) lado = 'delante';
+    if (!vert && (lado === 'izq' || lado === 'der')) lado = 'delante';
+    const cx = torre ? 0 : pata ? (pata === 'izq' ? -L / 2 : L / 2) : clamp(a.tx || 0, -L / 2 + 0.3, L / 2 - 0.3);
+    const OFF = 0.4, off = { delante: [0, OFF], detras: [0, -OFF], izq: [-OFF, 0], der: [OFF, 0], abajo: [0, 0], arriba: [0, 0] }[lado] || [0, 0];
+    const lx = cx + off[0], lz = off[1];
+    const beamY = o.base + H;
+    const y = vert ? clamp(a.th != null ? a.th : o.base + H * 0.6, o.base + 0.8, o.base + H - 0.4)
+      : lado === 'abajo' ? beamY - 0.35 : lado === 'arriba' ? beamY + 0.22 : beamY - 0.15;
+    const W = (x, z) => [q.x + x * c + z * s, q.z - x * s + z * c], P = W(lx, lz), C = W(cx, 0);
+    return { q, tx: vert ? 0 : cx, tlado: lado, tpata: pata, x: P[0], z: P[1], cx: C[0], cz: C[1], y, rot: r, torre, vert, side: lado === 'abajo' || lado === 'arriba' ? lado : 'lat' };
   },
-  trussNear(x, z, maxD = 1.2) {
+  trussNear(x, z, maxD = 1.2, mode) {
     let best = null, bd = maxD;
     for (const q of this.data.items) { if (q.type !== 'truss' || !this.items.has(q.id)) continue;
-      const [lx, lz] = this.toLocal(q, x, z), L = q.p.len || 6, torre = (q.p.forma || 'portico') === 'torre';
-      const d = torre ? Math.hypot(lx, lz) : Math.abs(lx) <= L / 2 + 0.3 ? Math.abs(lz) : 1e9;
-      if (d < bd) { bd = d; best = this.trussInfo(q, Math.round(lx * 4) / 4); } }
+      const [lx, lz] = this.toLocal(q, x, z), L = q.p.len || 6, f = q.p.forma || 'portico', torre = f === 'torre';
+      const sideOf = (dx, dz) => Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 'der' : 'izq') : (dz < 0 ? 'detras' : 'delante');
+      if (torre) { const d = Math.hypot(lx, lz); if (d < bd) { bd = d; best = this.trussInfo(q, { tlado: sideOf(lx, lz), th: mode && mode.th }); } continue; }
+      if (mode && mode.pata && f === 'portico') {
+        for (const side of ['izq', 'der']) { const px = side === 'izq' ? -L / 2 : L / 2, d = Math.hypot(lx - px, lz); if (d < bd) { bd = d; best = this.trussInfo(q, { tpata: side, tlado: sideOf(lx - px, lz), th: mode.th }); } }
+        continue;
+      }
+      const d = Math.abs(lx) <= L / 2 + 0.3 ? Math.abs(lz) : 1e9;
+      if (d < bd) { bd = d; const lado = mode && mode.top ? 'arriba' : lz > 0.3 ? 'delante' : lz < -0.3 ? 'detras' : (mode && mode.lado) || 'abajo'; best = this.trussInfo(q, { tx: Math.round(lx * 4) / 4, tlado: lado }); }
+    }
     return best;
   },
+  trussAtt(p, n) { p.truss = n.q.id; p.tx = n.tx; p.tlado = n.tlado; p.tpata = n.tpata; if (n.vert) p.th = +n.y.toFixed(2); },
   trussFor(it) {
     if (it.p.montaje !== 'truss') return null;
     let q = it.p.truss != null && this.data.items.find(t => t.id === it.p.truss && t.type === 'truss');
-    if (!q || !this.items.has(q.id)) { const n = this.trussNear(it.x, it.z, 3); if (!n) return null; q = n.q; it.p.truss = q.id; it.p.tx = n.tx; }
-    return this.trussInfo(q, it.p.tx, it.p.th);
+    if (!q || !this.items.has(q.id)) { const n = this.trussNear(it.x, it.z, 3, { top: ITEMS[it.type] && ITEMS[it.type].trussTop }); if (!n) return null; q = n.q; this.trussAtt(it.p, n); }
+    return this.trussInfo(q, it.p);
   },
   // al mover, girar o cambiar un truss, sus luces van con él
   trussPass(tr) {
     if (this._trussPass) return; this._trussPass = true;
-    for (const q of this.data.items.slice()) if (q.p && q.p.montaje === 'truss' && q.p.truss === tr.id && this.items.has(q.id)) { const t = this.trussInfo(tr, q.p.tx, q.p.th); if (t) { q.x = t.x; q.z = t.z; } this.rebuildItem(q); }
+    for (const q of this.data.items.slice()) if (q.p && q.p.montaje === 'truss' && q.p.truss === tr.id && this.items.has(q.id)) { const t = this.trussInfo(tr, q.p); if (t) { q.x = t.x; q.z = t.z; } this.rebuildItem(q); }
     this._trussPass = false;
   },
   ctxFor(it) {
     const a = this.areaAt(it.x, it.z);
     const ctx = { area: a, interior: !!(a && a.type === 'interior'), ceil: a && a.type === 'interior' ? a.h : 30, topAt: 0, base: 0 };
     const d = ITEMS[it.type]; if (!d.hang || !ctx.interior) ctx.base = it.p && it.p.sobre === 'suelo' ? 0 : this.itemBase(it);
-    if (d.trussTop && it.p && it.p.montaje === 'truss') { const t = this.trussFor(it); if (t) ctx.base = t.torre ? t.y : t.y + 0.57; }   // encima de la barra del truss
+    if (d.trussTop && it.p && it.p.montaje === 'truss') { const t = this.trussFor(it); if (t) ctx.base = t.side === 'arriba' ? t.y + 0.35 : t.y - 0.1; }   // encima de la barra del truss
     // altura de lo que haya debajo (escenario, tarima…)
     for (const [, o] of this.items) { if (o.it === it || o.R.top == null) continue; if (this.inFootprint(o.it, it.x, it.z, 0)) ctx.topAt = Math.max(ctx.topAt, o.R.top); }
     return ctx;
@@ -84667,6 +84701,7 @@ const Club = {
     o.R.g.traverse(m => { if (m.geometry && !Object.values(HEAD_GEO).includes(m.geometry) && m.geometry !== BEAM_GEO && m.geometry !== SPOT_GEO) m.geometry.dispose(); if (m.material && m.material.isMeshBasicMaterial && m.material.map == null) m.material.dispose(); });
   },
   rebuildItem(it) {
+    if (it.p && it.p.montaje === 'truss') { const t = this.trussFor(it); if (t) { it.x = t.x; it.z = t.z; } }
     const old = this.items.get(it.id), was = this.isHost(old) ? this.dependents(it) : [];
     this.disposeItem(old); this.items.delete(it.id); const o = this.buildItem(it); this.dirtyPeople = true; if (ITEMS[it.type].door) this.rebuildWalls(); if (ITEMS[it.type].pit) this.rebuildFloors();
     if (!this._cascade && (was.length || this.isHost(o))) { this._cascade = true; const set = new Set([...was, ...(this.isHost(o) ? [...this.dependents(it), ...this.stepsNear(it)] : [])]); for (const q of set) if (this.items.has(q.id)) this.rebuildItem(q); this._cascade = false; }
@@ -84710,7 +84745,7 @@ const Club = {
     if (it.type === 'truss') for (const q of this.data.items.slice()) if (q.p && q.p.truss === it.id && this.items.has(q.id)) { delete q.p.truss; this.rebuildItem(q); }
   },
   moveItem(it, x, z) {
-    if (it.p && it.p.montaje === 'truss') { const n = this.trussNear(x, z, 1.6); if (n) { it.p.truss = n.q.id; it.p.tx = n.tx; x = n.x; z = n.z; } }
+    if (it.p && it.p.montaje === 'truss') { const n = this.trussNear(x, z, 1.6, { pata: !!it.p.tpata, th: it.p.th, top: ITEMS[it.type].trussTop && it.p.tlado === 'arriba', lado: it.p.tlado }); if (n) { this.trussAtt(it.p, n); x = n.x; z = n.z; } }
     const o = this.items.get(it.id);
     if (this.isHost(o)) { const dx = x - it.x, dz = z - it.z; for (const q of this.onTop(it)) { q.x += dx; q.z += dz; } }
     it.x = x; it.z = z; return this.rebuildItem(it);
@@ -85539,23 +85574,28 @@ const App = {
   },
   placeBar() {
     const d = ITEMS[this.placeType], B = [['⟳', () => { this.placeRot = (this.placeRot + Math.PI / 4) % TAU; this.updateGhost(); }]];
-    if (d.hang || d.params.some(p => p.k === 'h')) {
-      B.push(['▲', () => { this.placeP.h = Math.min(25, this.ghostH + 0.5); this.updateGhost(); this.placeBar(); }], ['▼', () => { this.placeP.h = Math.max(1.5, this.ghostH - 0.5); this.updateGhost(); this.placeBar(); }]);
+    if (d.hang || d.params.some(p => p.k === 'h') || (this.ghostTruss && this.ghostTruss.vert)) {
+      const gh = () => this.ghostTruss && this.ghostTruss.vert ? this.ghostTruss.y : this.ghostH;
+      B.push(['▲', () => { this.placeP.h = Math.min(25, gh() + 0.5); this.updateGhost(); this.placeBar(); }], ['▼', () => { this.placeP.h = Math.max(1.5, gh() - 0.5); this.updateGhost(); this.placeBar(); }]);
     }
     if (this.ghostP && !d.hang && Club.overLevel(this.ghostP.x, this.ghostP.z)) {
       const up = this.placeP.piso === 'arriba';
       B.push([up ? '⬆ ARRIBA' : '⬇ ABAJO', () => { this.placeP.piso = up ? 'abajo' : 'arriba'; this.ghostKey = null; this.updateGhost(); this.placeBar(); }, 'cy']);
     }
-    if (this.canTruss(this.placeType)) B.push([this.placeP.noTruss ? '🏗️ TRUSS: NO' : '🏗️ TRUSS: SÍ', () => { this.placeP.noTruss = !this.placeP.noTruss; this.ghostKey = null; this.updateGhost(); this.placeBar(); }, this.placeP.noTruss ? '' : 'cy']);
+    if (this.canTruss(this.placeType)) {
+      B.push([this.placeP.noTruss ? '🏗️ TRUSS: NO' : '🏗️ TRUSS: SÍ', () => { this.placeP.noTruss = !this.placeP.noTruss; this.ghostKey = null; this.updateGhost(); this.placeBar(); }, this.placeP.noTruss ? '' : 'cy']);
+      if (!this.placeP.noTruss && Club.data.items.some(q => q.type === 'truss' && (q.p.forma || 'portico') === 'portico')) B.push([this.placeP.tpataMode ? '↕ EN PATAS' : '↔ EN BARRA', () => { this.placeP.tpataMode = !this.placeP.tpataMode; this.ghostKey = null; this.updateGhost(); this.placeBar(); }, 'cy']);
+    }
     B.push(['✓ COLOCAR', () => this.placeHere(), 'on'], ['✕', () => this.cancelTool()]);
-    const h = this.ghostTruss ? ` · <b>enganchado al truss</b> a ${fmt(this.ghostH || 0, 1)} m` : d.hang ? ` · altura <b>${fmt(this.ghostH || 0, 1)} m</b>` : (this.ghostP && Club.overLevel(this.ghostP.x, this.ghostP.z) ? ` · <b>${this.placeP.piso === 'arriba' ? 'encima de' : 'debajo de'}</b> la entreplanta` : '');
+    const LADO = { abajo: 'colgado debajo', arriba: 'encima', delante: 'lateral delantero', detras: 'lateral trasero', izq: 'lateral izquierdo', der: 'lateral derecho' };
+    const h = this.ghostTruss ? ` · <b>truss: ${this.ghostTruss.tpata ? 'pata ' + (this.ghostTruss.tpata === 'izq' ? 'izquierda, ' : 'derecha, ') : ''}${LADO[this.ghostTruss.tlado]}</b> a ${fmt(this.ghostTruss.y, 1)} m` : d.hang ? ` · altura <b>${fmt(this.ghostH || 0, 1)} m</b>` : (this.ghostP && Club.overLevel(this.ghostP.x, this.ghostP.z) ? ` · <b>${this.placeP.piso === 'arriba' ? 'encima de' : 'debajo de'}</b> la entreplanta` : '');
     UI.showBar(`${d.icon} <b>${d.name}</b>${h}<br><small style="color:var(--mu)">Arrastra el holograma con el dedo y pulsa COLOCAR</small>`, B);
   },
   placeHere() {
     if (!this.ghostOk) return UI.toast('⛔ Fuera de la parcela: muévelo dentro');
     const p = this.ghostP, [x, z] = this.snapXZ(p);
     const pp = Object.assign({}, this.placeP); delete pp.noTruss; if (ITEMS[this.placeType].hang || !Club.overLevel(x, z)) delete pp.piso;
-    if (this.ghostTruss) { pp.montaje = 'truss'; pp.truss = this.ghostTruss.q.id; pp.tx = this.ghostTruss.tx; if (this.ghostTruss.torre && this.placeP.h) { pp.th = this.placeP.h; delete pp.h; } }
+    delete pp.tpataMode; if (this.ghostTruss) { pp.montaje = 'truss'; Club.trussAtt(pp, this.ghostTruss); delete pp.h; }
     if (ITEMS[this.placeType].autoH && this.ghostAutoRot != null) pp.orient = 'fija';
     const it = Club.addItem(this.placeType, x, z, this.ghostAutoRot != null ? this.ghostAutoRot : this.placeRot, pp);
     Sound.pop(); vibrate(20); this.lastPlaced = it; UI.refreshTop();
@@ -85566,7 +85606,7 @@ const App = {
   buildGhostModel(x, z) {
     if (this.ghostModel) { this.ghost.remove(this.ghostModel); this.ghostModel.traverse(m => { if (m.geometry && m.geometry !== BEAM_GEO && m.geometry !== SPOT_GEO && !Object.values(HEAD_GEO).includes(m.geometry)) m.geometry.dispose(); }); this.ghostModel = null; }
     const d = ITEMS[this.placeType], it = { id: -1, type: this.placeType, x, z, rot: this.placeRot, p: Object.assign({}, this.placeP) };
-    if (this.ghostTruss) { const T = this.ghostTruss; Object.assign(it.p, { montaje: 'truss', truss: T.q.id, tx: T.tx }); if (T.torre && it.p.h) { it.p.th = it.p.h; delete it.p.h; } }
+    if (this.ghostTruss) { it.p.montaje = 'truss'; Club.trussAtt(it.p, this.ghostTruss); delete it.p.h; }
     for (const p of d.params) if (it.p[p.k] === undefined && p.d !== undefined) it.p[p.k] = p.d;
     const ctx = Club.ctxFor(it);
     this.ghostH = d.hang ? mountH(it, ctx, 7) : 0;
@@ -85600,7 +85640,7 @@ const App = {
   snapXZ(p, it) {
     const x = Math.round(p.x * 2) / 2, z = Math.round(p.z * 2) / 2;
     if (!it && this.mode === 'place' && this.canTruss(this.placeType) && !this.placeP.noTruss) {   // cerca de un truss: se engancha a la barra
-      const n = Club.trussNear(p.x, p.z, 1.4); this.ghostTruss = n;
+      const n = Club.trussNear(p.x, p.z, 1.4, { pata: !!this.placeP.tpataMode, th: this.placeP.h, top: !!ITEMS[this.placeType].trussTop }); this.ghostTruss = n;
       if (n) return [n.x, n.z];
     } else if (!it) this.ghostTruss = null;
     return [x, z];
@@ -85611,10 +85651,10 @@ const App = {
     const d = ITEMS[this.placeType]; const [x, z] = this.snapXZ(p);
     const ov = !ITEMS[this.placeType].hang && Club.overLevel(x, z);
     if (ov && this.placeP.piso == null) this.placeP.piso = 'arriba';
-    const a = Club.areaAt(x, z), key = (a ? a.id : 0) + '|' + ov + '|' + JSON.stringify(this.placeP) + (this.ghostTruss ? '|T' + this.ghostTruss.q.id + ':' + this.ghostTruss.tx : '') + (ITEMS[this.placeType].autoH ? '|' + x + ',' + z + ',' + this.placeRot : '');
+    const a = Club.areaAt(x, z), key = (a ? a.id : 0) + '|' + ov + '|' + JSON.stringify(this.placeP) + (this.ghostTruss ? '|T' + this.ghostTruss.q.id + ':' + this.ghostTruss.tx + this.ghostTruss.tlado + this.ghostTruss.tpata + this.ghostTruss.y : '') + (ITEMS[this.placeType].autoH ? '|' + x + ',' + z + ',' + this.placeRot : '');
     if (key !== this.ghostKey) { this.ghostKey = key; this.buildGhostModel(x, z); if (this.mode === 'place' && UI.bar.style.display !== 'none') this.placeBar(); }
     const w = d.w, dd = d.d;
-    const gctx = Club.ctxFor({ id: -1, type: this.placeType, x, z, p: Object.assign({}, this.placeP, { piso: ov ? this.placeP.piso : undefined }, this.ghostTruss ? { montaje: 'truss', truss: this.ghostTruss.q.id, tx: this.ghostTruss.tx } : {}) });
+    const gctx = Club.ctxFor({ id: -1, type: this.placeType, x, z, p: Object.assign({}, this.placeP, { piso: ov ? this.placeP.piso : undefined }, this.ghostTruss ? (() => { const q = { montaje: 'truss' }; Club.trussAtt(q, this.ghostTruss); return q; })() : {}) });
     this.ghost.position.set(x, gctx.base, z); this.ghost.rotation.y = this.placeRot;
     this.ghostFill.scale.set(w, 1, dd); this.ghostArrow.position.set(0, 0.1, dd / 2 + 0.5);
     const ok = this.ghostOk = this.inLot(x, z); const c = ok ? 0x00ffaa : 0xff3355;

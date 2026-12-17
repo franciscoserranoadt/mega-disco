@@ -41,6 +41,14 @@ void main(){
   gl_FragColor = vec4(color * a, 1.0);
 }`;
 const _bq = new THREE.Quaternion(), _down = new V3(0, -1, 0), _bv = new V3(), _bv2 = new V3();
+// distancia hasta el suelo real (baja también al fondo de las pistas hundidas)
+function floorT(o, d, fy, off) {
+  if (d.y >= -0.01) return 1e9;
+  fy = fy || 0; off = off || 0.01;
+  let t = (o.y - fy - off) / -d.y;
+  if (typeof Club !== 'undefined' && Club.groundAt) for (let k = 0; k < 4; k++) { const g = Club.groundAt(o.x + d.x * t, o.z + d.z * t); if (g < fy - 0.05) { fy = g; t = (o.y - fy - off) / -d.y; } else break; }
+  floorT.y = fy; return t;
+}
 class Beam {
   constructor(opt) {
     opt = opt || {};
@@ -62,7 +70,7 @@ class Beam {
     let L = this.maxLen;
     const fy = floorY != null ? floorY : 0;
     let hitFloor = false;
-    if (dir.y < -0.01) { const t = (o.y - fy - 0.01) / -dir.y; if (t < L) { L = t; hitFloor = true; } }
+    let gy = fy; if (dir.y < -0.01) { const t = floorT(o, dir, fy, 0.01); gy = floorT.y; if (t < L) { L = t; hitFloor = true; } }
     if (box) { const t = rayBoxExit(o, dir, box); if (t < L) { L = Math.max(0.2, t); hitFloor = false; } }
     m.position.copy(o); _bq.setFromUnitVectors(_down, dir); m.quaternion.copy(_bq);
     const w = Math.max(0.03, L * this.spread);
@@ -75,7 +83,7 @@ class Beam {
       const s = this.spot;
       if (hitFloor) {
         s.visible = true;
-        s.position.set(o.x + dir.x * L, fy + 0.025, o.z + dir.z * L);
+        s.position.set(o.x + dir.x * L, gy + 0.025, o.z + dir.z * L);
         const r = Math.max(0.15, L * this.spread * 1.1), el = 1 / Math.max(0.25, -dir.y);
         s.rotation.set(-Math.PI / 2, 0, -Math.atan2(dir.z, dir.x));
         s.scale.set(r * el, r, 1);

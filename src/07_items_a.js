@@ -6,7 +6,10 @@ const CATS = [
   ['deco', 'Decoración', '✨'], ['exterior', 'Exterior', '🌴'], ['estructura', 'Estructura', '🧱']
 ];
 const TRUSS_TOP_SKIP = new Set(['fog_low', 'followspot', 'hazer']);
-function def(id, o) { o.id = id; o.params = o.params || []; if (!o.hang && ['luces', 'laser', 'efectos'].includes(o.cat) && !TRUSS_TOP_SKIP.has(id) && !o.params.some(p => p.k === 'montaje')) { o.trussTop = true; o.params = [...o.params, { k: 'montaje', n: 'Dónde va', t: 'sel', o: [['suelo', 'En el suelo'], ['truss', 'Encima de una estructura truss (la más cercana)']], d: 'suelo' }]; } if (o.hang && !o.params.some(p => p.k === 'montaje')) o.params = [...o.params, P_MOUNT]; if (o.params.some(p => p.k === 'montaje') && !o.params.some(p => p.k === 'th')) o.params = [...o.params, { k: 'th', n: 'Altura en la torre truss (m)', t: 'range', min: 1, max: 20, step: 0.25, d: 4, show: p => p.montaje === 'truss' }]; ITEMS[id] = o; }
+function def(id, o) { o.id = id; o.params = o.params || []; if (!o.hang && ['luces', 'laser', 'efectos'].includes(o.cat) && !TRUSS_TOP_SKIP.has(id) && !o.params.some(p => p.k === 'montaje')) { o.trussTop = true; o.params = [...o.params, { k: 'montaje', n: 'Dónde va', t: 'sel', o: [['suelo', 'En el suelo'], ['truss', 'Encima de una estructura truss (la más cercana)']], d: 'suelo' }]; } if (o.hang && !o.params.some(p => p.k === 'montaje')) o.params = [...o.params, P_MOUNT]; if (o.params.some(p => p.k === 'montaje') && !o.params.some(p => p.k === 'th')) o.params = [...o.params,
+  { k: 'tpata', n: 'Dónde del truss', t: 'sel', o: [['', 'En la barra de arriba'], ['izq', 'En la pata izquierda'], ['der', 'En la pata derecha']], d: '', show: p => p.montaje === 'truss' },
+  { k: 'tlado', n: 'Lado del truss', t: 'sel', o: o.hang ? [['abajo', 'Colgada debajo'], ['delante', 'Lateral delantero'], ['detras', 'Lateral trasero'], ['izq', 'Lateral izquierdo (torres y patas)'], ['der', 'Lateral derecho (torres y patas)']] : [['arriba', 'Encima'], ['delante', 'Lateral delantero'], ['detras', 'Lateral trasero'], ['izq', 'Lateral izquierdo (torres y patas)'], ['der', 'Lateral derecho (torres y patas)']], d: o.hang ? 'abajo' : 'arriba', show: p => p.montaje === 'truss' },
+  { k: 'th', n: 'Altura en torre o pata (m)', t: 'range', min: 1, max: 20, step: 0.25, d: 4, show: p => p.montaje === 'truss' }]; ITEMS[id] = o; }
 const _col = new THREE.Color(), _col2 = new THREE.Color(), _dir = [0, 0], _v = new V3(), _v2 = new V3();
 
 // objeto con N cabezas móviles en fila
@@ -352,7 +355,7 @@ function laserItem(it, ctx, opt) {
           if (opt.floor && tilt < 1.4) tilt = Math.PI - tilt;  // desde el suelo, hacia arriba
           const st = Math.sin(tilt);
           d.set(st * Math.sin(pan), -Math.cos(tilt), st * Math.cos(pan)).applyQuaternion(q);
-          let len = maxL; if (d.y < -0.01) len = Math.min(len, (o.y - 0.03) / -d.y); if (S.box) len = Math.min(len, rayBoxExit(o, d, S.box));
+          let len = maxL; if (d.y < -0.01) len = Math.min(len, floorT(o, d, 0, 0.03)); if (S.box) len = Math.min(len, rayBoxExit(o, d, S.box));
           laserColor(it, S, i, _col);
           L.add(o, d, Math.max(0.3, len), _col, (opt.w || 0.03) * (it.p.gros || 1));
         }
@@ -380,7 +383,7 @@ def('laser_curtain', {
           const x = (i / (n - 1) - 0.5) * 3.8, w = Math.sin(S.t * 2 + i * 0.4) * 0.12;
           o.set(x, H - 0.07, 0).applyMatrix4(g.matrixWorld); d.set(w, -1, Math.sin(S.beat * Math.PI / 2) * 0.25).normalize().transformDirection(g.matrixWorld);
           const show = S.sec !== 'drop' || fract(S.beat * 2 + i / n) < 0.6;
-          if (show) { laserColor(it, S, i, _col); L.add(o, d, (o.y - 0.03) / Math.max(0.2, -d.y), _col, 0.025); }
+          if (show) { laserColor(it, S, i, _col); L.add(o, d, d.y < -0.2 ? floorT(o, d, 0, 0.03) : (o.y - 0.03) / 0.2, _col, 0.025); }
         }
         L.end(on * 1.3);
       }, dispose() { L.dispose(); }
