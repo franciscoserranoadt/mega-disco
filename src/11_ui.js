@@ -84,7 +84,7 @@ const UI = {
     nm.onclick = () => this.renameClub();
     this.undoBtn = this.btn(top, '↶', () => App.undo(), 'ic'); this.undoBtn.title = 'Deshacer'; this.undoBtn.style.opacity = 0.4;
     el('div', 'sp', null, top);
-    const nowc = el('div', 'chip p', '', top); nowc.style.cssText += 'display:flex;flex-direction:column;justify-content:center;min-height:40px'; this.nowEl = el('div', null, '', nowc); this.nowEl.id = 'now'; this.secEl = el('div', null, '', nowc); this.secEl.id = 'now';
+    const nowc = el('div', 'chip p', '', top); nowc.style.cssText += 'display:flex;flex-direction:column;justify-content:center;min-height:40px'; this.nowEl = el('div', null, '', nowc); this.nowEl.id = 'now'; this.secEl = el('div', null, '', nowc); this.secEl.id = 'now'; nowc.style.cursor = 'pointer'; nowc.onclick = () => { if (!Show.party) return; if (Sound.nextTrack()) this.toast('⏭ El DJ pasa al siguiente tema (mezcla de 8 compases)'); else this.toast('🎧 Ya está mezclando, espera un momento'); };
     this.partyBtn = this.btn(top, '▶ FIESTA', () => { Show.setParty(!Show.party); this.refreshTop(); });
     this.camBtn = this.btn(top, '🎥', () => App.cycleCam(), 'ic');
     this.timeBtn = this.btn(top, '🌙', () => App.cycleTime(), 'ic');
@@ -203,7 +203,7 @@ const UI = {
       <li><b>Crear salas:</b> pulsa <b>🏛️ Salas</b>, elige «Sala cubierta» o «Aire libre» y <b>arrastra</b> sobre el suelo. Toca una sala para cambiar música, suelo, paredes, altura, paleta de luces y público.</li>
       <li><b>Colocar cosas:</b> elige una categoría abajo, toca un objeto y <b>toca el suelo</b> donde lo quieras (puedes poner varios seguidos). ⟳ gira.</li>
       <li><b>Editar:</b> toca cualquier objeto para cambiar colores, movimientos, efectos… Arrástralo para moverlo. «Aplicar a todos» copia los ajustes a los iguales de la sala.</li>
-      <li><b>▶ FIESTA:</b> enciende la música (cada sala tiene su estilo), el público baila y los efectos se disparan solos con la música. <b>DROP</b> lanza la subida y la explosión final con pirotecnia, CO2, confeti y láseres.</li>
+      <li><b>▶ FIESTA:</b> enciende la música: una sesión de DJ continua, cada tema distinto y mezclado con el siguiente (toca el recuadro de la música para pasar de tema; cada sala tiene su estilo), el público baila y los efectos se disparan solos con la música. <b>DROP</b> lanza la subida y la explosión final con pirotecnia, CO2, confeti y láseres.</li>
       <li><b>🎥 Cámara:</b> libre, cine (vuelos automáticos) o cliente (pasea por dentro con el joystick).</li>
       <li><b>☰ Menú:</b> guarda, carga y gestiona varias partidas. Se autoguarda cada 2 minutos.</li></ul><div class="acts"></div>`);
     this.btn(m.d.querySelector('.acts'), '¡Entendido!', () => m.close(), 'on');
@@ -252,7 +252,8 @@ const UI = {
     const s = esc(nm) + ' · <b>' + st.name + '</b> ' + st.bpm + ' BPM';
     if (s !== this._now) { this._now = s; this.nowEl.innerHTML = '🎵 ' + s; }
     const SN = { intro: 'Intro', groove: 'Groove', break: 'Parón', build: '⬆ SUBIDA', drop: '💥 DROP' };
-    const t = Show.party ? SN[sec] || '' : 'Música apagada · pulsa ▶ FIESTA';
+    const tn = Sound.ok && Sound.trackName && Show.party && (!area || area.style === Sound.style) ? ' · 🎧 ' + esc(Sound.trackName) + (Sound.mixing ? ' <span style="opacity:.7">(mezclando)</span>' : '') : '';
+    const t = Show.party ? (SN[sec] || '') + tn : 'Música apagada · pulsa ▶ FIESTA';
     if (t !== this._sec) { this._sec = t; this.secEl.innerHTML = t; }
   },
   /* ---------- catálogo ---------- */
