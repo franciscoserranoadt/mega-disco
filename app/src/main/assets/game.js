@@ -84588,21 +84588,41 @@ def('ledbar', {
     { k: 'grosor', n: 'Grosor de la barra (m)', t: 'range', min: 0.02, max: 0.5, step: 0.01, d: 0.08 },
     { k: 'h', n: 'Altura (m)', t: 'range', min: 0, max: 20, step: 0.25, d: 1.5, show: p => p.montaje !== 'truss' },
     { k: 'doble', n: 'Luz por las dos caras', t: 'sel', o: [['no', 'No'], ['si', 'Sí']], d: 'no' },
-    { k: 'fxp', n: 'Efecto', t: 'sel', o: [['auto', 'Auto'], ['chase', 'Persecución'], ['vumetro', 'Vúmetro'], ['fijo', 'Fijo'], ['arco', 'Arcoíris'], ['estrobo', 'Estrobo'], ['respira', 'Respira'], ['chispas', 'Píxeles al azar'], ['centro', 'Desde el centro']], d: 'auto' }],
+    { k: 'fxp', n: 'Efecto', t: 'sel', o: [['auto', 'Automático con la música (recomendado)'], ['chase', 'Persecución'], ['cometa', 'Cometa con estela'], ['barrido', 'Barrido (como un foco)'], ['pulso', 'Pulso a cada golpe'], ['bombo', 'Flash con el bombo'], ['vumetro', 'Vúmetro'], ['subida', 'Se llena (subida)'], ['ola', 'Ola'], ['centro', 'Ondas desde el centro'], ['alterno', 'Dos colores alternos'], ['respira', 'Respira'], ['arco', 'Arcoíris'], ['chispas', 'Píxeles al azar'], ['estrobo', 'Estrobo'], ['fijo', 'Fijo']], d: 'auto' },
+    { k: 'dim', n: 'Brillo', t: 'range', min: 0.05, max: 1.5, step: 0.05, d: 0.45 },
+    { k: 'fondo', n: 'Brillo de fondo (apagado)', t: 'range', min: 0, max: 0.3, step: 0.01, d: 0.03 },
+    { k: 'vel', n: 'Velocidad', t: 'range', min: 0.25, max: 4, step: 0.25, d: 1 },
+    { k: 'dir', n: 'Dirección', t: 'sel', o: [['arriba', 'Hacia arriba / derecha'], ['abajo', 'Hacia abajo / izquierda'], ['centro', 'Desde el centro'], ['vaiven', 'Va y viene']], d: 'arriba' },
+    { k: 'tam', n: 'Tamaño de la luz / estela', t: 'range', min: 0.05, max: 1, step: 0.05, d: 0.25 },
+    { k: 'pxm', n: 'Píxeles por metro', t: 'range', min: 4, max: 60, step: 2, d: 12 },
+    { k: 'fase', n: 'Entre varias barras', t: 'sel', o: [['escalonado', 'Escalonado (en cadena)'], ['unisono', 'Todas a la vez'], ['espejo', 'En espejo'], ['aleatorio', 'Al azar']], d: 'escalonado' },
+    { k: 'strobo', n: 'Estrobo en subidas y drops (modo automático)', t: 'sel', o: [['si', 'Sí'], ['no', 'No']], d: 'si' }],
   build(it, ctx) {
     if (it.p.ori === 'techo') { it.p.ori = 'plano'; it.p.montaje = 'techo'; }   // partidas antiguas
     const g = new THREE.Group(), L = it.p.len || 2, W = it.p.ancho || 0.05, T = it.p.grosor || 0.08, ori = it.p.ori || 'vertical', mnt = it.p.montaje || 'suelo';
-    const mat = new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color() }, c2: { value: new THREE.Color() }, beat: { value: 0 }, m: { value: 0 }, n: { value: L * 12 }, k: { value: 1 }, sd: { value: (it.id || 1) * 0.37 } }, vertexShader: SCREEN_VERT, fragmentShader: `uniform vec3 c, c2; uniform float beat, m, n, k, sd; varying vec2 vUv; float h1(float x){ return fract(sin(x*91.7+sd)*43758.5); } void main(){ float x = vUv.x; float px = floor(x*n); float on = 1.0; vec3 cc = c;
-      if (m < 0.5) on = step(0.6, fract(px/8.0 - beat*0.5));
-      else if (m < 1.5) on = step(x, 0.2 + 0.8*pow(1.0-fract(beat),1.5));
-      else if (m < 2.5) on = 1.0;
-      else if (m < 3.5) { cc = mix(c, c2, 0.5+0.5*sin(px*0.4 - beat*3.0)); }
-      else if (m < 4.5) on = step(0.5, fract(beat*4.0));
-      else if (m < 5.5) on = 0.15 + 0.85*(0.5+0.5*sin(beat*0.8));
-      else if (m < 6.5) on = step(0.82, h1(px + floor(beat*4.0)*13.0));
-      else { float d = abs(x-0.5)*2.0; on = step(abs(d - fract(beat*0.5)), 0.12); cc = mix(c, c2, d); }
-      float g = smoothstep(0.0,0.25,fract(x*n))*smoothstep(1.0,0.75,fract(x*n));
-      gl_FragColor = vec4(cc*(0.08 + on*k*3.0)*(0.6+0.4*g), 1.0); }`, fog: false });
+    const mat = new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color() }, c2: { value: new THREE.Color() }, b: { value: 0 }, m: { value: 0 }, n: { value: L * 12 }, k: { value: 0.5 }, bg: { value: 0.03 }, tam: { value: 0.25 }, fill: { value: 0 }, dir: { value: 0 }, sd: { value: (it.id || 1) * 0.37 } }, vertexShader: SCREEN_VERT, fragmentShader: `uniform vec3 c, c2; uniform float b, m, n, k, bg, tam, fill, dir, sd; varying vec2 vUv;
+      float h1(float x){ return fract(sin(x*91.7+sd)*43758.5); }
+      vec3 hsv(float h){ return clamp(abs(mod(h*6.0+vec3(0.0,4.0,2.0),6.0)-3.0)-1.0, 0.0, 1.0); }
+      void main(){
+        float x = vUv.x; if (dir > 1.5) x = abs(x*2.0-1.0); else if (dir > 0.5) x = 1.0 - x;   // 0 sube · 1 baja · 2 desde el centro
+        float px = floor(x*n), xp = (px+0.5)/n, on = 0.0; vec3 cc = c; float fb = fract(b);
+        if (m < 0.5) { on = step(fract(xp*(1.0/max(0.04,tam*0.5)) - b*0.5), 0.5); }                                  // persecución
+        else if (m < 1.5) { float d = fract(b*0.25) - xp; d = d < 0.0 ? d + 1.0 : d; on = exp(-d/max(0.02,tam*0.35)); cc = mix(c2, c, on); }   // cometa
+        else if (m < 2.5) { float h = 0.5+0.5*sin(b*0.785); on = exp(-pow((xp-h)/max(0.03,tam*0.4),2.0)); }            // barrido
+        else if (m < 3.5) { on = pow(1.0-fb, 2.5); }                                                               // pulso al ritmo
+        else if (m < 4.5) { on = pow(1.0-fb, 7.0); cc = mix(c, vec3(1.0), on*0.5); }                                 // golpe de bombo
+        else if (m < 5.5) { float lv = 0.12 + 0.88*pow(1.0-fb,1.6)*(0.75+0.25*h1(floor(b))); on = step(xp, lv); cc = mix(c, c2, xp); }   // vúmetro
+        else if (m < 6.5) { on = step(xp, fill) + step(0.9, h1(px+floor(b*4.0)*7.0))*0.6*step(fill, xp); cc = mix(c, vec3(1.0), step(fill-0.04, xp)*step(xp, fill)); }   // subida
+        else if (m < 7.5) { on = 0.12 + 0.88*(0.5+0.5*sin(b*0.4)); }                                                  // respira
+        else if (m < 8.5) { on = 1.0; cc = hsv(fract(xp*0.8 - b*0.08)) * max(max(c.r,c.g),c.b); }                    // arcoíris
+        else if (m < 9.5) { on = step(0.5, fract(b*2.0)); cc = vec3(1.0); }                                         // estrobo
+        else if (m < 10.5) { on = step(0.86, h1(px + floor(b*4.0)*13.0)); }                                          // chispas
+        else if (m < 11.5) { float d = abs(xp-0.5)*2.0; on = exp(-pow((d - fract(b*0.5))/max(0.03,tam*0.3),2.0)); cc = mix(c, c2, d); }   // ondas desde el centro
+        else if (m < 12.5) { on = 0.5+0.5*sin(xp*12.566 - b*1.571); on *= on; }                                       // ola
+        else if (m < 13.5) { on = 1.0; cc = mod(px, 2.0) < 1.0 ? c : c2; if (mod(floor(b), 2.0) > 0.5) cc = mod(px, 2.0) < 1.0 ? c2 : c; }   // dos colores alternos
+        else on = 1.0;                                                                                              // fijo
+        float g = smoothstep(0.0,0.2,fract(vUv.x*n))*smoothstep(1.0,0.8,fract(vUv.x*n));
+        gl_FragColor = vec4(cc*(bg + clamp(on,0.0,1.2)*k*1.6)*(0.65+0.35*g), 1.0); }`, fog: false });
     // barra a lo largo de x, luz mirando a +z
     const bar = new THREE.Group();
     mesh(new THREE.BoxGeometry(L, W + 0.02, T), M.dark, bar, 0, 0, 0);
@@ -84635,10 +84655,28 @@ def('ledbar', {
     return {
       g, update(S) {
         fixtureColor(it, S, 0, _col); fixtureColor(it, S, 1, _col2);
-        const u = mat.uniforms; u.c.value.copy(_col); u.c2.value.copy(_col2); u.beat.value = S.beat + (it.idx || 0) * 0.25;
-        const f = it.p.fxp || 'auto', MI = { chase: 0, vumetro: 1, fijo: 2, arco: 3, estrobo: 4, respira: 5, chispas: 6, centro: 7 };
-        u.m.value = f !== 'auto' ? MI[f] : (S.sec === 'drop' ? [1, 4, 7][Math.floor(S.bar / 2) % 3] : S.sec === 'build' ? 0 : S.sec === 'break' ? 5 : [3, 6][Math.floor(S.bar / 8) % 2]);
-        u.k.value = S.master * (S.sec === 'break' ? 0.4 : 1);
+        const u = mat.uniforms, p = it.p, idx = it.idx || 0; u.c.value.copy(_col); u.c2.value.copy(_col2);
+        // desfase entre barras (como los focos): escalonado, unísono, espejo o al azar
+        const fa = p.fase || 'escalonado', ph = fa === 'unisono' ? 0 : fa === 'aleatorio' ? fract(Math.sin(idx * 12.9898) * 43758.5) * 4 : idx * 0.25;
+        const vel = p.vel || 1, dirMap = { arriba: 0, abajo: 1, centro: 2 };
+        let dir = p.dir === 'vaiven' ? (Math.floor(S.beat / 8) % 2) : (dirMap[p.dir] || 0); if (fa === 'espejo' && idx % 2 && dir < 2) dir = 1 - dir;
+        u.dir.value = dir; u.tam.value = p.tam != null ? p.tam : 0.25; u.n.value = L * (p.pxm || 12); u.bg.value = p.fondo != null ? p.fondo : 0.03;
+        u.fill.value = S.sec === 'build' ? clamp((S.secI + fract(S.beat / 4)) / Math.max(1, S.secN), 0, 1) : 0;
+        const MI = { chase: 0, cometa: 1, barrido: 2, pulso: 3, bombo: 4, vumetro: 5, subida: 6, respira: 7, arco: 8, estrobo: 9, chispas: 10, centro: 11, ola: 12, alterno: 13, fijo: 14 };
+        let f = p.fxp || 'auto', speed = vel, kk = 1;
+        if (f === 'auto') {   // con sentido musical: cada parte del tema tiene su efecto
+          const bar = S.bar, ds = p.strobo !== 'no';
+          if (!S.party) { f = 'respira'; kk = 0.5; speed = 0.5; }
+          else if (S.sec === 'intro') { f = ['barrido', 'respira'][Math.floor(bar / 8) % 2]; kk = 0.55; speed = 0.5; }
+          else if (S.sec === 'groove') { f = ['chase', 'ola', 'pulso', 'cometa', 'alterno'][(Math.floor(bar / 8) + (fa === 'unisono' ? 0 : 0)) % 5]; kk = 0.8; }
+          else if (S.sec === 'break') { f = 'respira'; kk = 0.35; speed = 0.5; }
+          else if (S.sec === 'build') { f = S.secI >= S.secN - 1 && ds ? 'estrobo' : 'subida'; kk = 0.6 + 0.4 * u.fill.value; speed = S.secI >= S.secN - 2 ? 2 : 1; }
+          else if (S.sec === 'drop') { const k8 = S.secI % 8; f = S.secI === 0 ? 'bombo' : k8 === 7 && ds ? 'estrobo' : ['bombo', 'cometa', 'centro', 'vumetro'][Math.floor(S.secI / 2) % 4]; kk = 1; speed = f === 'cometa' || f === 'centro' ? 2 : 1; }
+          else f = 'chase';
+        }
+        u.m.value = MI[f] != null ? MI[f] : 0;
+        u.b.value = S.beat * speed + ph;
+        u.k.value = S.master * (p.dim != null ? p.dim : 0.45) * kk;
       }, dispose() { mat.dispose(); }
     };
   }
@@ -85450,7 +85488,7 @@ const CSS = `
 .chip{pointer-events:auto;background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:4px 10px;font-size:12px;line-height:1.3;backdrop-filter:blur(8px)}
 .help li{margin:6px 0;color:var(--tx)} .help b{color:var(--cy)}
 `;
-const LIVE_KEYS = new Set(['rec', 'pos', 'amp', 'incl', 'fase', 'zoom', 'gobo', 'prisma', 'haz', 'ccol', 'unico', 'c1', 'c2', 'aper', 'gros', 'parp', 'puntos', 'barre', 'dots', 'tam', 'seg', 'fig', 'anim', 'tcol', 'tvel', 'tfondo', 'giro', 'gvel', 'ldim', 'lcm', 'lcol', 'lcol2', 'lmov', 'lvel', 'lfx', 'llc', 'lpat', 'lact', 'lvel2', 'ldim2', 'sco2', 'sfire', 'cmode', 'color2', 'mov', 'pan', 'tilt', 'vel', 'fx', 'dim', 'trig', 'lc', 'pat', 'act', 'dens', 'ang', 'cc', 'parp', 'luz', 'fxp', 'beng']);
+const LIVE_KEYS = new Set(['rec', 'pos', 'dim', 'fondo', 'fxp', 'dir', 'tam', 'pxm', 'strobo', 'amp', 'incl', 'fase', 'zoom', 'gobo', 'prisma', 'haz', 'ccol', 'unico', 'c1', 'c2', 'aper', 'gros', 'parp', 'puntos', 'barre', 'dots', 'tam', 'seg', 'fig', 'anim', 'tcol', 'tvel', 'tfondo', 'giro', 'gvel', 'ldim', 'lcm', 'lcol', 'lcol2', 'lmov', 'lvel', 'lfx', 'llc', 'lpat', 'lact', 'lvel2', 'ldim2', 'sco2', 'sfire', 'cmode', 'color2', 'mov', 'pan', 'tilt', 'vel', 'fx', 'dim', 'trig', 'lc', 'pat', 'act', 'dens', 'ang', 'cc', 'parp', 'luz', 'fxp', 'beng']);
 const COLOR_REBUILD = new Set(['stilts', 'sofa', 'lamp', 'fairy', 'pergola', 'tree', 'balibed', 'umbrella', 'letters', 'dancers', 'led_dancers', 'gerb']);
 
 const UI = {
