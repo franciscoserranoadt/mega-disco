@@ -398,8 +398,9 @@ const Club = {
   surfAt(x, z, curY) {
     let gy = this.groundAt(x, z);
     for (const [, o] of this.items) {
-      if (o.R.top != null && this.inFootprint(o.it, x, z, 0)) gy = Math.max(gy, o.base + o.R.top);
-      if (o.R.surf && !o.R.pitSurf) { const [lx, lz] = this.toLocal(o.it, x, z); const h0 = o.R.surf(lx, lz, curY - o.base); if (h0 != null) { const h = h0 + o.base; if (h <= curY + 0.65) gy = Math.max(gy, h); } }
+      if (!isFinite(o.base)) continue;
+      if (o.R.top != null && isFinite(o.R.top) && this.inFootprint(o.it, x, z, 0)) gy = Math.max(gy, o.base + o.R.top);
+      if (o.R.surf && !o.R.pitSurf) { const [lx, lz] = this.toLocal(o.it, x, z); const h0 = o.R.surf(lx, lz, curY - o.base); if (h0 != null && isFinite(h0)) { const h = h0 + o.base; if (h <= curY + 0.65) gy = Math.max(gy, h); } }
     }
     return gy;
   },
@@ -408,6 +409,7 @@ const Club = {
     const d = ITEMS[it.type]; if (!d) return null;
     for (const p of d.params) if (it.p[p.k] === undefined && p.d !== undefined) it.p[p.k] = p.d;
     const ctx = this.ctxFor(it);
+    if (!isFinite(ctx.base)) ctx.base = 0;
     it.idx = this.data.items.filter(o => o.type === it.type && o.id < it.id && this.areaAt(o.x, o.z) === ctx.area).length;
     let R;
     try { R = d.build(it, ctx); } catch (e) { console.error('build', it.type, e); R = { g: new THREE.Group() }; }

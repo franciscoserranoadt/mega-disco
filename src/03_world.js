@@ -117,6 +117,7 @@ class Post {
       fragmentShader: `uniform sampler2D tex; uniform vec2 texel; uniform float thr; varying vec2 vUv;
       void main(){ vec3 c = texture2D(tex, vUv + texel*vec2(-1.,-1.)).rgb + texture2D(tex, vUv + texel*vec2(1.,-1.)).rgb + texture2D(tex, vUv + texel*vec2(-1.,1.)).rgb + texture2D(tex, vUv + texel*vec2(1.,1.)).rgb;
         c *= 0.25; c += texture2D(tex, vUv).rgb; c *= 0.5;
+        if (!(c.r == c.r && c.g == c.g && c.b == c.b) || c.r > 1e4 || c.g > 1e4 || c.b > 1e4) c = vec3(0.0); c = max(c, vec3(0.0));   // un píxel NaN no ensucia toda la pantalla
         if (thr > 0.0) { float l = max(c.r, max(c.g, c.b)); float k = clamp((l - thr) / (l + 0.0001), 0.0, 1.0); c = min(c * k, vec3(40.0)); }
         gl_FragColor = vec4(c, 1.0); }`
     });
@@ -135,7 +136,9 @@ class Post {
       vec3 aces(vec3 x){ x *= 0.6; return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
       void main(){ vec2 q0 = vUv - 0.5; float e2 = dot(q0, q0);
         vec2 ca = q0 * e2 * 0.012;
-        vec3 c = vec3(texture2D(tex, vUv + ca).r, texture2D(tex, vUv).g, texture2D(tex, vUv - ca).b) + texture2D(bloom, vUv).rgb * strength;
+        vec3 c0 = vec3(texture2D(tex, vUv + ca).r, texture2D(tex, vUv).g, texture2D(tex, vUv - ca).b), b0 = texture2D(bloom, vUv).rgb;
+        if (!(c0.r == c0.r && c0.g == c0.g && c0.b == c0.b)) c0 = vec3(0.0); if (!(b0.r == b0.r && b0.g == b0.g && b0.b == b0.b)) b0 = vec3(0.0);
+        vec3 c = max(c0, vec3(0.0)) + max(b0, vec3(0.0)) * strength;
         c = aces(c * exposure);
         float lum = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(lum), c, 1.12);
         c = c * c * (3.0 - 2.0 * c) * 0.25 + c * 0.75;

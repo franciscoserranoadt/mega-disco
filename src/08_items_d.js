@@ -181,7 +181,7 @@ def('ledbar', {
         float px = floor(x*n), xp = (px+0.5)/n, on = 0.0; vec3 cc = c; float fb = fract(b);
         if (m < 0.5) { on = step(fract(xp*(1.0/max(0.04,tam*0.5)) - b*0.5), 0.5); }                                  // persecución
         else if (m < 1.5) { float d = fract(b*0.25) - xp; d = d < 0.0 ? d + 1.0 : d; on = exp(-d/max(0.02,tam*0.35)); cc = mix(c2, c, on); }   // cometa
-        else if (m < 2.5) { float h = 0.5+0.5*sin(b*0.785); on = exp(-pow((xp-h)/max(0.03,tam*0.4),2.0)); }            // barrido
+        else if (m < 2.5) { float h = 0.5+0.5*sin(b*0.785), q = (xp-h)/max(0.03,tam*0.4); on = exp(-q*q); }            // barrido
         else if (m < 3.5) { on = pow(1.0-fb, 2.5); }                                                               // pulso al ritmo
         else if (m < 4.5) { on = pow(1.0-fb, 7.0); cc = mix(c, vec3(1.0), on*0.5); }                                 // golpe de bombo
         else if (m < 5.5) { float lv = 0.12 + 0.88*pow(1.0-fb,1.6)*(0.75+0.25*h1(floor(b))); on = step(xp, lv); cc = mix(c, c2, xp); }   // vúmetro
@@ -190,7 +190,7 @@ def('ledbar', {
         else if (m < 8.5) { on = 1.0; cc = hsv(fract(xp*0.8 - b*0.08)) * max(max(c.r,c.g),c.b); }                    // arcoíris
         else if (m < 9.5) { on = step(0.5, fract(b*2.0)); cc = vec3(1.0); }                                         // estrobo
         else if (m < 10.5) { on = step(0.86, h1(px + floor(b*4.0)*13.0)); }                                          // chispas
-        else if (m < 11.5) { float d = abs(xp-0.5)*2.0; on = exp(-pow((d - fract(b*0.5))/max(0.03,tam*0.3),2.0)); cc = mix(c, c2, d); }   // ondas desde el centro
+        else if (m < 11.5) { float d = abs(xp-0.5)*2.0, q = (d - fract(b*0.5))/max(0.03,tam*0.3); on = exp(-q*q); cc = mix(c, c2, d); }   // ondas desde el centro
         else if (m < 12.5) { on = 0.5+0.5*sin(xp*12.566 - b*1.571); on *= on; }                                       // ola
         else if (m < 13.5) { on = 1.0; cc = mod(px, 2.0) < 1.0 ? c : c2; if (mod(floor(b), 2.0) > 0.5) cc = mod(px, 2.0) < 1.0 ? c2 : c; }   // dos colores alternos
         else on = 1.0;                                                                                              // fijo

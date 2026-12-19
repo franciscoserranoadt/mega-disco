@@ -81544,6 +81544,7 @@ class Post {
       fragmentShader: `uniform sampler2D tex; uniform vec2 texel; uniform float thr; varying vec2 vUv;
       void main(){ vec3 c = texture2D(tex, vUv + texel*vec2(-1.,-1.)).rgb + texture2D(tex, vUv + texel*vec2(1.,-1.)).rgb + texture2D(tex, vUv + texel*vec2(-1.,1.)).rgb + texture2D(tex, vUv + texel*vec2(1.,1.)).rgb;
         c *= 0.25; c += texture2D(tex, vUv).rgb; c *= 0.5;
+        if (!(c.r == c.r && c.g == c.g && c.b == c.b) || c.r > 1e4 || c.g > 1e4 || c.b > 1e4) c = vec3(0.0); c = max(c, vec3(0.0));   // un píxel NaN no ensucia toda la pantalla
         if (thr > 0.0) { float l = max(c.r, max(c.g, c.b)); float k = clamp((l - thr) / (l + 0.0001), 0.0, 1.0); c = min(c * k, vec3(40.0)); }
         gl_FragColor = vec4(c, 1.0); }`
     });
@@ -81562,7 +81563,9 @@ class Post {
       vec3 aces(vec3 x){ x *= 0.6; return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
       void main(){ vec2 q0 = vUv - 0.5; float e2 = dot(q0, q0);
         vec2 ca = q0 * e2 * 0.012;
-        vec3 c = vec3(texture2D(tex, vUv + ca).r, texture2D(tex, vUv).g, texture2D(tex, vUv - ca).b) + texture2D(bloom, vUv).rgb * strength;
+        vec3 c0 = vec3(texture2D(tex, vUv + ca).r, texture2D(tex, vUv).g, texture2D(tex, vUv - ca).b), b0 = texture2D(bloom, vUv).rgb;
+        if (!(c0.r == c0.r && c0.g == c0.g && c0.b == c0.b)) c0 = vec3(0.0); if (!(b0.r == b0.r && b0.g == b0.g && b0.b == b0.b)) b0 = vec3(0.0);
+        vec3 c = max(c0, vec3(0.0)) + max(b0, vec3(0.0)) * strength;
         c = aces(c * exposure);
         float lum = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(lum), c, 1.12);
         c = c * c * (3.0 - 2.0 * c) * 0.25 + c * 0.75;
@@ -84608,7 +84611,7 @@ def('ledbar', {
         float px = floor(x*n), xp = (px+0.5)/n, on = 0.0; vec3 cc = c; float fb = fract(b);
         if (m < 0.5) { on = step(fract(xp*(1.0/max(0.04,tam*0.5)) - b*0.5), 0.5); }                                  // persecución
         else if (m < 1.5) { float d = fract(b*0.25) - xp; d = d < 0.0 ? d + 1.0 : d; on = exp(-d/max(0.02,tam*0.35)); cc = mix(c2, c, on); }   // cometa
-        else if (m < 2.5) { float h = 0.5+0.5*sin(b*0.785); on = exp(-pow((xp-h)/max(0.03,tam*0.4),2.0)); }            // barrido
+        else if (m < 2.5) { float h = 0.5+0.5*sin(b*0.785), q = (xp-h)/max(0.03,tam*0.4); on = exp(-q*q); }            // barrido
         else if (m < 3.5) { on = pow(1.0-fb, 2.5); }                                                               // pulso al ritmo
         else if (m < 4.5) { on = pow(1.0-fb, 7.0); cc = mix(c, vec3(1.0), on*0.5); }                                 // golpe de bombo
         else if (m < 5.5) { float lv = 0.12 + 0.88*pow(1.0-fb,1.6)*(0.75+0.25*h1(floor(b))); on = step(xp, lv); cc = mix(c, c2, xp); }   // vúmetro
@@ -84617,7 +84620,7 @@ def('ledbar', {
         else if (m < 8.5) { on = 1.0; cc = hsv(fract(xp*0.8 - b*0.08)) * max(max(c.r,c.g),c.b); }                    // arcoíris
         else if (m < 9.5) { on = step(0.5, fract(b*2.0)); cc = vec3(1.0); }                                         // estrobo
         else if (m < 10.5) { on = step(0.86, h1(px + floor(b*4.0)*13.0)); }                                          // chispas
-        else if (m < 11.5) { float d = abs(xp-0.5)*2.0; on = exp(-pow((d - fract(b*0.5))/max(0.03,tam*0.3),2.0)); cc = mix(c, c2, d); }   // ondas desde el centro
+        else if (m < 11.5) { float d = abs(xp-0.5)*2.0, q = (d - fract(b*0.5))/max(0.03,tam*0.3); on = exp(-q*q); cc = mix(c, c2, d); }   // ondas desde el centro
         else if (m < 12.5) { on = 0.5+0.5*sin(xp*12.566 - b*1.571); on *= on; }                                       // ola
         else if (m < 13.5) { on = 1.0; cc = mod(px, 2.0) < 1.0 ? c : c2; if (mod(floor(b), 2.0) > 0.5) cc = mod(px, 2.0) < 1.0 ? c2 : c; }   // dos colores alternos
         else on = 1.0;                                                                                              // fijo
@@ -85082,8 +85085,9 @@ const Club = {
   surfAt(x, z, curY) {
     let gy = this.groundAt(x, z);
     for (const [, o] of this.items) {
-      if (o.R.top != null && this.inFootprint(o.it, x, z, 0)) gy = Math.max(gy, o.base + o.R.top);
-      if (o.R.surf && !o.R.pitSurf) { const [lx, lz] = this.toLocal(o.it, x, z); const h0 = o.R.surf(lx, lz, curY - o.base); if (h0 != null) { const h = h0 + o.base; if (h <= curY + 0.65) gy = Math.max(gy, h); } }
+      if (!isFinite(o.base)) continue;
+      if (o.R.top != null && isFinite(o.R.top) && this.inFootprint(o.it, x, z, 0)) gy = Math.max(gy, o.base + o.R.top);
+      if (o.R.surf && !o.R.pitSurf) { const [lx, lz] = this.toLocal(o.it, x, z); const h0 = o.R.surf(lx, lz, curY - o.base); if (h0 != null && isFinite(h0)) { const h = h0 + o.base; if (h <= curY + 0.65) gy = Math.max(gy, h); } }
     }
     return gy;
   },
@@ -85092,6 +85096,7 @@ const Club = {
     const d = ITEMS[it.type]; if (!d) return null;
     for (const p of d.params) if (it.p[p.k] === undefined && p.d !== undefined) it.p[p.k] = p.d;
     const ctx = this.ctxFor(it);
+    if (!isFinite(ctx.base)) ctx.base = 0;
     it.idx = this.data.items.filter(o => o.type === it.type && o.id < it.id && this.areaAt(o.x, o.z) === ctx.area).length;
     let R;
     try { R = d.build(it, ctx); } catch (e) { console.error('build', it.type, e); R = { g: new THREE.Group() }; }
@@ -85810,14 +85815,16 @@ const Cam = {
       const f = new V3(-Math.sin(w.yaw), 0, -Math.cos(w.yaw)), r = new V3(-f.z, 0, f.x);
       const mx = (f.x * w.mv.y + r.x * w.mv.x) * sp * dt, mz = (f.z * w.mv.y + r.z * w.mv.x) * sp * dt;
       if (mx || mz) { // choca con barras, paredes, sofás… y resbala a lo largo
-        const wy = w.y || 0, okH = (x, z) => Club.surfAt(x, z, wy) <= wy + 0.7;
+        const wy = w.y || 0, okH = (x, z) => { const h = Club.surfAt(x, z, wy); return !(h > wy + 0.7); };
         if (!Club.walkable(w.p.x, w.p.z, wy) || (Club.walkable(w.p.x + mx, w.p.z + mz, wy) && okH(w.p.x + mx, w.p.z + mz))) { w.p.x += mx; w.p.z += mz; }
         else if (Club.walkable(w.p.x + mx, w.p.z, wy) && okH(w.p.x + mx, w.p.z)) w.p.x += mx;
         else if (Club.walkable(w.p.x, w.p.z + mz, wy) && okH(w.p.x, w.p.z + mz)) w.p.z += mz;
       }
       const L = Club.data.lot; w.p.x = clamp(w.p.x, -L.w / 2 - 6, L.w / 2 + 6); w.p.z = clamp(w.p.z, -L.d / 2 - 6, L.d / 2 + 20);
       // altura: sube a escenarios/tarimas
-      const gy = Club.surfAt(w.p.x, w.p.z, w.y || 0);
+      if (!isFinite(w.p.x) || !isFinite(w.p.z)) { const L2 = Club.data.lot; w.p.set(0, 1.7, L2.d / 2 - 4); }
+      if (!isFinite(w.yaw)) w.yaw = 0; if (!isFinite(w.pitch)) w.pitch = 0.05; if (w.y != null && !isFinite(w.y)) w.y = 0;
+      let gy = Club.surfAt(w.p.x, w.p.z, w.y || 0); if (!isFinite(gy)) gy = Club.groundAt(w.p.x, w.p.z) || 0;   // nunca NaN (pantalla negra)
       w.y = gy < (w.y || 0) - 0.7 ? lerp(w.y, gy, 1 - Math.exp(-dt * 5)) : lerp(w.y == null ? gy : w.y, gy, 1 - Math.exp(-dt * 8));
       const bob = (Math.abs(w.mv.x) + Math.abs(w.mv.y)) > 0.1 ? Math.sin(World.t * 9) * 0.03 : 0;
       c.position.set(w.p.x, 1.68 + w.y + bob, w.p.z);
