@@ -172,7 +172,7 @@ class Pool {
   constructor(max, kind) {
     this.max = max; this.kind = kind;
     this.p = new Float32Array(max * 3); this.c = new Float32Array(max * 3); this.sz = new Float32Array(max); this.a = new Float32Array(max); this.r = new Float32Array(max);
-    this.v = new Float32Array(max * 3); this.life = new Float32Array(max); this.L = new Float32Array(max); this.g = new Float32Array(max); this.dr = new Float32Array(max); this.gr = new Float32Array(max); this.a0 = new Float32Array(max); this.spin = new Float32Array(max); this.fy = new Float32Array(max); this.fl = new Uint8Array(max);
+    this.v = new Float32Array(max * 3); this.life = new Float32Array(max); this.L = new Float32Array(max); this.g = new Float32Array(max); this.dr = new Float32Array(max); this.gr = new Float32Array(max); this.a0 = new Float32Array(max); this.spin = new Float32Array(max); this.fy = new Float32Array(max); this.fl = new Uint8Array(max); this.spawn = [];
     this.n = 0;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); geo.setAttribute('color', new THREE.BufferAttribute(this.c, 3));
@@ -204,7 +204,8 @@ class Pool {
         let ax = Math.random() - 0.5, az = Math.random() - 0.5; if (hl > 0.3) { ax = ax * 0.6 + hx / hl; az = az * 0.6 + hz / hl; } const al = Math.hypot(ax, az) || 1;
         V[i3] = ax / al * sp; V[i3 + 2] = az / al * sp; V[i3 + 1] = 0; P[i3 + 1] = this.fy[i] + 0.12 + Math.random() * 0.25;
         this.g[i] = 0.15; this.dr[i] = 0.45; this.gr[i] = 1.1 + Math.random() * 0.6; this.fl[i] = 2;
-        const extra = 3 + Math.random() * 3; this.life[i] += extra; this.L[i] = Math.max(this.L[i], this.life[i] + 0.3); this.a0[i] *= 0.6;
+        this.life[i] = 3.5 + Math.random() * 3.5; this.L[i] = this.life[i] / 0.8; this.a0[i] = Math.min(0.55, this.a0[i] * 1.1); this.sz[i] = Math.max(this.sz[i], 0.9);   // se ve en cuanto toca el suelo
+        if (this.spawn.length < 60) for (let q = 0; q < 2; q++) this.spawn.push(P[i3], this.fy[i], P[i3 + 2], this.c[i3], this.c[i3 + 1], this.c[i3 + 2]);   // más niebla a ras de suelo
       }
       if (this.fl[i] === 2) { if (P[i3 + 1] < this.fy[i] + 0.08) { P[i3 + 1] = this.fy[i] + 0.08; V[i3 + 1] = Math.abs(V[i3 + 1]) * 0.1; } }
       else if (P[i3 + 1] < 0.05 && V[i3 + 1] < 0) { if (k === 'confetti') { P[i3 + 1] = 0.03; V[i3] = V[i3 + 1] = V[i3 + 2] = 0; this.spin[i] = 0; } else { P[i3 + 1] = 0.05; V[i3 + 1] *= -0.3; } }
@@ -213,6 +214,10 @@ class Pool {
       this.a[i] = this.a0[i] * (k === 'smoke' ? Math.min(1, f * 2.5) * Math.min(1, (1 - f) * 6) : k === 'confetti' ? Math.min(1, f * 4) : f);
     }
     this.n = n;
+    // nubes extra de la niebla que se abre por el suelo
+    if (this.spawn.length) { const sp = this.spawn; this.spawn = [];
+      for (let q = 0; q < sp.length; q += 6) { const a = Math.random() * TAU, v = 2 + Math.random() * 5, j = this.emit(sp[q], sp[q + 1] + 0.15 + Math.random() * 0.2, sp[q + 2], Math.cos(a) * v, 0, Math.sin(a) * v, _c.setRGB(sp[q + 3], sp[q + 4], sp[q + 5]), 4 + Math.random() * 3, 1 + Math.random() * 0.6, 0.15, 0.4, 1.3, 0.45);
+        if (j >= 0) { this.fy[j] = sp[q + 1]; this.fl[j] = 2; this.L[j] = this.life[j] / 0.8; } } }
     const g = this.points.geometry; g.setDrawRange(0, n);
     if (n) for (const a of ['position', 'color', 'size', 'alpha', 'rot']) g.attributes[a].needsUpdate = true;
   }
@@ -275,7 +280,7 @@ const Emit = {
   n2(x, y, z, dir) {
     const c = _c.setRGB(0.92, 0.95, 1);
     const fy = typeof Club !== 'undefined' && Club.groundAt ? Club.groundAt(x + dir.x * 2, z + dir.z * 2) : 0;
-    for (let i = 0; i < 16; i++) { const s = 11 + Math.random() * 8, j = FX.smoke.emit(x, y, z, dir.x * s + (Math.random() - 0.5) * 2.5, dir.y * s + (Math.random() - 0.5) * 1.5, dir.z * s + (Math.random() - 0.5) * 2.5, c, 2.6 + Math.random() * 1.2, 0.35 + Math.random() * 0.3, 4, 0.9, 1.3, 0.45);
+    for (let i = 0; i < 6; i++) { const s = 11 + Math.random() * 8, j = FX.smoke.emit(x, y, z, dir.x * s + (Math.random() - 0.5) * 2.5, dir.y * s + (Math.random() - 0.5) * 1.5, dir.z * s + (Math.random() - 0.5) * 2.5, c, 2.6 + Math.random() * 1.2, 0.35 + Math.random() * 0.3, 4, 0.9, 1.3, 0.45);
       if (j >= 0) { FX.smoke.fy[j] = fy; FX.smoke.fl[j] = 1; } }
   },
   flame(x, y, z, h, scale) {
