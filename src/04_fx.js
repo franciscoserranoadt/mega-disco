@@ -208,7 +208,7 @@ class Pool {
         if (this.spawn.length < 60) for (let q = 0; q < 2; q++) this.spawn.push(P[i3], this.fy[i], P[i3 + 2], this.c[i3], this.c[i3 + 1], this.c[i3 + 2]);   // más niebla a ras de suelo
       }
       if (this.fl[i] === 2) { if (P[i3 + 1] < this.fy[i] + 0.08) { P[i3 + 1] = this.fy[i] + 0.08; V[i3 + 1] = Math.abs(V[i3 + 1]) * 0.1; } }
-      else if (P[i3 + 1] < 0.05 && V[i3 + 1] < 0) { if (k === 'confetti') { P[i3 + 1] = 0.03; V[i3] = V[i3 + 1] = V[i3 + 2] = 0; this.spin[i] = 0; } else { P[i3 + 1] = 0.05; V[i3 + 1] *= -0.3; } }
+      else if (this.fl[i] === 0 && P[i3 + 1] < 0.05 && V[i3 + 1] < 0) { if (k === 'confetti') { P[i3 + 1] = 0.03; V[i3] = V[i3 + 1] = V[i3 + 2] = 0; this.spin[i] = 0; } else { P[i3 + 1] = 0.05; V[i3 + 1] *= -0.3; } }
       this.sz[i] += this.gr[i] * dt; this.r[i] += this.spin[i] * dt;
       const f = this.life[i] / this.L[i];
       this.a[i] = this.a0[i] * (k === 'smoke' ? Math.min(1, f * 2.5) * Math.min(1, (1 - f) * 6) : k === 'confetti' ? Math.min(1, f * 4) : f);
@@ -280,7 +280,8 @@ const Emit = {
   n2(x, y, z, dir) {
     const c = _c.setRGB(0.92, 0.95, 1);
     const fy = typeof Club !== 'undefined' && Club.groundAt ? Club.groundAt(x + dir.x * 2, z + dir.z * 2) : 0;
-    for (let i = 0; i < 6; i++) { const s = 11 + Math.random() * 8, j = FX.smoke.emit(x, y, z, dir.x * s + (Math.random() - 0.5) * 2.5, dir.y * s + (Math.random() - 0.5) * 1.5, dir.z * s + (Math.random() - 0.5) * 2.5, c, 2.6 + Math.random() * 1.2, 0.35 + Math.random() * 0.3, 4, 0.9, 1.3, 0.45);
+    const H = Math.max(1, y - fy), life = 1.5 + H / Math.max(0.3, -dir.y) / 8;   // vive hasta llegar al suelo, sea cual sea la altura del techo
+    for (let i = 0; i < 6; i++) { const s = 12 + Math.random() * 7, j = FX.smoke.emit(x, y, z, dir.x * s + (Math.random() - 0.5) * 2, dir.y * s + (Math.random() - 0.5) * 1.2, dir.z * s + (Math.random() - 0.5) * 2, c, life * (0.95 + Math.random() * 0.3), 0.3 + Math.random() * 0.25, 7, 0.3, 0.75, 0.45);
       if (j >= 0) { FX.smoke.fy[j] = fy; FX.smoke.fl[j] = 1; } }
   },
   flame(x, y, z, h, scale) {
