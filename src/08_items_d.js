@@ -112,7 +112,7 @@ def('truss', {
         if (!movable) return;
         const sc = Club.data.trussScene || null; let mov = it.p.mov || 'fijo';
         if (sc) mov = sc === 'arriba' || sc === 'abajo' ? 'scene' : sc === 'caos' ? ['ola', 'auto', 'balanceo', 'giro', 'respira'][(it.idx || 0) % 5] : sc;
-        const v = it.p.vel || 1, t = S.t * v, ph = (it.x * 0.13 + it.z * 0.09) + (it.idx || 0) * 0.9;
+        const SY = SYNC(), v = (it.p.vel || 1) * (SY.vel || 1), t = S.t * v, ph = SY.mov === 'unisono' ? 0 : (it.x * 0.13 + it.z * 0.09) + (SY.mov === 'cadena' ? 0 : (it.idx || 0) * 0.9);
         let u = 0, tiltT = 0, spinV = 0;
         switch (mov) {
           case 'scene': u = sc === 'abajo' ? 1 : 0; break;
@@ -248,9 +248,117 @@ def('ledbar', {
           else f = 'chase';
         }
         u.m.value = MI[f] != null ? MI[f] : 0;
-        u.b.value = S.beat * speed + ph;
-        u.k.value = S.master * (p.dim != null ? p.dim : 0.45) * kk;
+        const SY = SYNC(); u.b.value = S.beat * speed * (SY.vel || 1) + (SY.mov === 'unisono' ? 0 : SY.mov === 'cadena' ? (it.x || 0) * 0.08 : ph);
+        u.k.value = S.master * (p.dim != null ? p.dim : 0.45) * kk * (SY.dim != null ? SY.dim : 1);
       }, dispose() { mat.dispose(); }
+    };
+  }
+});
+
+/* ---------- movimiento de cosas colgadas (subir, bajar, inclinar, girar) — compartido ---------- */
+function hangMove(it, S, dt, st, G) {
+  // st: estado { u, sw, spin } · G: { cy (centro en mundo), low (punto más bajo), axisX (inclinar sobre x) }
+  const SY = SYNC(), sc = Club.data.trussScene || null; let mov = it.p.mov2 || 'fijo';
+  if (sc) mov = sc === 'arriba' || sc === 'abajo' ? 'scene' : sc === 'caos' ? ['ola', 'auto', 'balanceo', 'giro', 'respira'][(it.idx || 0) % 5] : sc;
+  const v = (it.p.mvel || 1) * (SY.vel || 1), t = S.t * v, ph = SY.mov === 'unisono' ? 0 : (it.x * 0.13 + it.z * 0.09) + (it.idx || 0) * 0.9;
+  let u = 0, tiltT = 0, spinV = 0;
+  switch (mov) {
+    case 'scene': u = sc === 'abajo' ? 1 : 0; break;
+    case 'auto': u = !S.party ? 0 : S.sec === 'break' ? 0.95 : S.sec === 'build' ? 1 - S.secI / 8 : S.sec === 'drop' ? 0.05 + 0.08 * Math.pow(1 - fract(S.beat), 3) : S.sec === 'intro' ? 0.3 : 0.25 + 0.15 * Math.sin(S.beat * Math.PI / 8 + ph); break;
+    case 'ola': u = 0.5 + 0.5 * Math.sin(t * 0.7 + ph); break;
+    case 'drop': u = S.sec === 'drop' ? 1 : 0; break;
+    case 'respira': u = 0.5 + 0.5 * Math.sin(t * 0.25 + ph); break;
+    case 'balanceo': u = 0.3; tiltT = Math.sin(t * 0.6 + ph) * 0.3; break;
+    case 'giro': u = 0.2; spinV = 0.35 * v; break;
+    case 'manual': u = it.p.pos || 0; break;
+  }
+  const k = Math.min(1, dt * 0.9 * (mov === 'drop' || mov === 'scene' ? 2 : 1) * Math.max(0.5, v));
+  st.u += (u - st.u) * k; st.sw += (tiltT - st.sw) * Math.min(1, dt * 2); st.spin += spinV * dt; if (!spinV) st.spin *= Math.max(0, 1 - dt * 0.5);
+  const dy = -Math.min(it.p.rec || 3, Math.max(0, G.low - 2.3)) * st.u;
+  const r = it.rot || 0, ax = new V3(G.axisX ? 1 : 0, 0, G.axisX ? 0 : 1).applyAxisAngle(AX.y, r);
+  st.Mt = st.Mt || new THREE.Matrix4();
+  st.Mt.makeTranslation(it.x, G.cy + dy, it.z).multiply(new THREE.Matrix4().makeRotationY(st.spin)).multiply(new THREE.Matrix4().makeRotationAxis(ax, st.sw)).multiply(new THREE.Matrix4().makeTranslation(-it.x, -G.cy, -it.z));
+  return dy;
+}
+
+/* ---------- Corona de beams 2.0 ---------- */
+const RING_PATS = [['auto', 'Automático con la música'], ['corona', 'Corona (abre y cierra)'], ['flor', 'Flor (alternos)'], ['ola', 'Ola alrededor del aro'], ['tornado', 'Tornado (se retuercen)'], ['cruzados', 'Cruzados por el centro'], ['abanico', 'Abanico dentro y fuera'], ['giro', 'Giro rápido'], ['cielo', 'Al cielo'], ['aleatorio', 'Aleatorio'], ['fijo', 'Fijos']];
+def('beam_ring', {
+  cat: 'luces', name: 'Corona de beams', icon: '👑', w: 4, d: 4, hang: true,
+  desc: 'Aro de beams con muchas figuras (corona, flor, tornado, cruzados…). Se puede colgar con motores para que suba, baje, se incline y gire con la música, o ponerlo en un truss.',
+  params: [...P_COLOR,
+    { k: 'n', n: 'Número de beams', t: 'range', min: 4, max: 24, step: 1, d: 8 },
+    { k: 'radio', n: 'Radio del aro (m)', t: 'range', min: 0.8, max: 8, step: 0.1, d: 2 },
+    { k: 'tipo', n: 'Tipo de foco', t: 'sel', o: [['beam', 'Beam (haz fino)'], ['spot', 'Spot (medio)'], ['wash', 'Wash (ancho)']], d: 'beam' },
+    { k: 'patron', n: 'Figura', t: 'sel', o: RING_PATS, d: 'auto' },
+    { k: 'aper', n: 'Apertura máxima', t: 'range', min: 0, max: 1.4, step: 0.05, d: 0.6 },
+    { k: 'vel', n: 'Velocidad de las figuras', t: 'range', min: 0.1, max: 3, step: 0.1, d: 1 },
+    { k: 'gvel', n: 'Giro del aro (− izquierda · + derecha)', t: 'range', min: -3, max: 3, step: 0.1, d: 0.6 },
+    { k: 'fx', n: 'Efecto de intensidad', t: 'sel', o: [['auto', 'Auto'], ['ninguno', 'Ninguno'], ['pulso', 'Pulso'], ['estrobo', 'Estrobo'], ['chase', 'Persecución'], ['respira', 'Respira']], d: 'auto' },
+    { k: 'dim', n: 'Brillo', t: 'range', min: 0.1, max: 1.5, step: 0.05, d: 1 },
+    { k: 'gobo', n: 'Gobo (dibujo del haz)', t: 'sel', o: GOBOS, d: 'liso' },
+    { k: 'prisma', n: 'Prisma (haces por foco)', t: 'sel', o: [['1', '1'], ['3', '3'], ['5', '5']], d: '1' },
+    { k: 'haz', n: 'Intensidad del haz en el aire', t: 'range', min: 0.2, max: 2, step: 0.1, d: 1 },
+    { k: 'tinc', n: 'Inclinación del aro (°)', t: 'range', min: 0, max: 90, step: 5, d: 0 },
+    { k: 'cables', n: 'Colgado con motores y cables', t: 'sel', o: [['si', 'Sí'], ['no', 'No']], d: 'si' },
+    { k: 'mov2', n: 'Movimiento del aro', t: 'sel', o: TRUSS_MOV, d: 'fijo' },
+    { k: 'rec', n: 'Cuánto baja (m)', t: 'range', min: 0.5, max: 10, step: 0.5, d: 3, show: p => (p.mov2 || 'fijo') !== 'fijo' },
+    { k: 'mvel', n: 'Velocidad del movimiento', t: 'range', min: 0.2, max: 3, step: 0.1, d: 1, show: p => (p.mov2 || 'fijo') !== 'fijo' },
+    { k: 'pos', n: 'Posición manual (0 arriba · 1 abajo)', t: 'range', min: 0, max: 1, step: 0.05, d: 0, show: p => p.mov2 === 'manual' }],
+  build(it, ctx) {
+    const g = new THREE.Group(), R = it.p.radio || 2, n = it.p.n || 8, onTruss = it.p.montaje === 'truss';
+    const H = mountH(it, ctx, 7) - 0.3; it._w = it._d = Math.ceil(R * 2 + 0.6);
+    if (onTruss) rig(g, it, ctx, H + 0.3, 0.6);
+    const tilt = new THREE.Group(); tilt.position.y = H; tilt.rotation.x = -(it.p.tinc || 0) * DEG; g.add(tilt);
+    const ring = new THREE.Group(); tilt.add(ring);
+    mesh(new THREE.TorusGeometry(R, 0.07, 6, 64).rotateX(Math.PI / 2), M.dark, ring);
+    const sp = { beam: 0.025, spot: 0.05, wash: 0.12 }[it.p.tipo || 'beam'];
+    const heads = []; for (let i = 0; i < n; i++) { const a = i / n * TAU; heads.push(new Head(ring, Math.cos(a) * R, 0, Math.sin(a) * R, { spread: sp, soft: it.p.tipo === 'wash' ? 0.8 : 1.3, hang: false, wash: it.p.tipo === 'wash' })); }
+    // motores y cables al techo
+    const cables = [], cableGeo = new THREE.CylinderGeometry(0.012, 0.012, 1, 4).translate(0, 0.5, 0);
+    if (!onTruss && (it.p.cables || 'si') === 'si' && ctx.interior) {
+      const mg = new GB(); const inc = (it.p.tinc || 0) * DEG;
+      for (let k = 0; k < 3; k++) { const a = k / 3 * TAU + 0.3, x = Math.cos(a) * R, z0 = Math.sin(a) * R, y = H + 0.1 - z0 * Math.sin(inc), z = z0 * Math.cos(inc);
+        bx(mg, x, y + 0.2, z, 0.22, 0.32, 0.22); const c = mesh(cableGeo, M.dark, g, x, y + 0.36, z, false); c.userData.top = ctx.ceil; cables.push(c); }
+      mesh(mg.build(), M.black, g); for (const c of cables) c.scale.y = Math.max(0.01, ctx.ceil - c.position.y);
+    }
+    const st = { u: 0, sw: 0, spin: 0 }, mS = new THREE.Matrix4(); let spin = 0;
+    return {
+      g, update(S, dt) {
+        dt = Math.min(0.1, dt || 0.016);
+        const SY = SYNC(), v = (it.p.vel || 1) * (SY.vel || 1), b = S.beat * v;
+        let pat = it.p.patron || 'auto';
+        if (pat === 'auto') pat = !S.party ? 'fijo' : S.sec === 'intro' ? 'ola' : S.sec === 'break' ? 'corona' : S.sec === 'build' ? 'tornado' : S.sec === 'drop' ? ['flor', 'cruzados', 'abanico', 'giro'][Math.floor(S.secI / 4) % 4] : ['corona', 'ola'][Math.floor(S.bar / 8) % 2];
+        const ap = it.p.aper != null ? it.p.aper : 0.6, gv = it.p.gvel != null ? it.p.gvel : 0.6;
+        spin += dt * 0.4 * gv * (pat === 'giro' ? 4 : S.sec === 'build' && it.p.patron === 'auto' ? 1 + S.secI * 0.3 : 1);
+        ring.rotation.y = spin;
+        heads.forEach((h, i) => {
+          const a = i / n * TAU, base = -a + Math.PI / 2, I = SY.mov === 'unisono' ? 0 : i;
+          let pan = base, tl = ap;
+          switch (pat) {
+            case 'corona': tl = ap * (0.55 + 0.45 * Math.sin(b * Math.PI / 4)); break;
+            case 'flor': tl = ap * ((I + Math.floor(b / 2)) % 2 ? 1 : 0.25); break;
+            case 'ola': tl = ap * (0.5 + 0.5 * Math.sin(b * Math.PI / 2 - a * 2)); break;
+            case 'tornado': pan = base + 0.9 * Math.sin(b * Math.PI / 4); tl = ap * 0.85; break;
+            case 'cruzados': pan = base + Math.PI; tl = ap * (0.5 + 0.35 * Math.sin(b * Math.PI / 2)); break;
+            case 'abanico': pan = (I % 2) ? base : base + Math.PI; tl = ap * (0.4 + 0.6 * (0.5 + 0.5 * Math.sin(b * Math.PI / 2))); break;
+            case 'giro': tl = ap * 0.75; break;
+            case 'cielo': tl = Math.PI - 0.3 - ap * 0.3 * (0.5 + 0.5 * Math.sin(b * Math.PI / 4 + a)); break;
+            case 'aleatorio': pan = base + (noise1(S.t * 0.5 * v + I * 7.1) - 0.5) * 2; tl = ap * noise1(S.t * 0.6 * v + I * 3.3 + 50) * 1.3; break;
+            default: tl = ap;
+          }
+          h.aim(pan, tl); fixtureColor(it, S, i, _col); h.render(_col, fxInten(it, S, i) * 1.2, S, it.p);
+        });
+        for (const c of cables) c.scale.y = Math.max(0.01, c.userData.top - c.position.y);
+        if (onTruss) return;
+        const mv = (it.p.mov2 || 'fijo') !== 'fijo' || Club.data.trussScene;
+        if (!mv && !g.matrixAutoUpdate && st.u < 0.001) { g.matrixAutoUpdate = true; return; }
+        if (!mv && g.matrixAutoUpdate) return;
+        const o = Club.items.get(it.id); if (!o || o.R.g !== g) return;
+        const dy = hangMove(it, S, dt, st, { cy: o.base + H, low: o.base + H - R * Math.sin((it.p.tinc || 0) * DEG), axisX: true });
+        mS.compose(g.position, g.quaternion, g.scale); g.matrixAutoUpdate = false; g.matrix.multiplyMatrices(st.Mt, mS);
+        for (const c of cables) c.scale.y = Math.max(0.01, c.userData.top - c.position.y - dy);
+      }, dispose() { heads.forEach(h => h.dispose()); }
     };
   }
 });

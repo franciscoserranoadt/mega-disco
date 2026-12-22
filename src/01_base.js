@@ -70,7 +70,15 @@ const SWATCHES = ['#ffffff', '#ff0018', '#ff6a00', '#ffd000', '#aaff00', '#00ff5
 
 function palColor(pal, i) { const p = (PALETTES[pal] || PALETTES.neon).c; return p[((i % p.length) + p.length) % p.length]; }
 // color en función del modo de la luz
+// sincronización global de toda la producción (panel 🎛️)
+function SYNC() { return (typeof Club !== 'undefined' && Club.data && Club.data.sync) || {}; }
 function fixtureColor(it, S, idx, out) {
+  const SY = SYNC();
+  if (SY.col === 'uno') return out.set(SY.c1 || '#00e5ff');
+  if (SY.col === 'dos') return out.set(Math.floor(S.beat / 2) % 2 ? (SY.c2 || '#ff00aa') : (SY.c1 || '#00e5ff'));
+  if (SY.col === 'arcoiris') return out.setHSL(fract(S.t * 0.06), 1, 0.5);
+  if (SY.col === 'sala') { const st = S.sec === 'drop' ? Math.floor(S.beat) : Math.floor(S.beat / 4); return out.set(palColor(S.pal, st + (idx % 2 && SY.alt ? 1 : 0))); }
+  if (SY.col === 'cadena') return out.set(palColor(S.pal, Math.floor(S.beat) + Math.round((it.x || 0) * 0.2) + idx));
   const m = it.p.cmode || 'paleta';
   if (m === 'fijo') return out.set(it.p.color || '#ffffff');
   if (m === 'arcoiris') return out.setHSL(fract(S.t * 0.08 + idx * 0.07), 1, 0.5);

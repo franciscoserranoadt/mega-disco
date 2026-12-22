@@ -80979,7 +80979,15 @@ const SWATCHES = ['#ffffff', '#ff0018', '#ff6a00', '#ffd000', '#aaff00', '#00ff5
 
 function palColor(pal, i) { const p = (PALETTES[pal] || PALETTES.neon).c; return p[((i % p.length) + p.length) % p.length]; }
 // color en función del modo de la luz
+// sincronización global de toda la producción (panel 🎛️)
+function SYNC() { return (typeof Club !== 'undefined' && Club.data && Club.data.sync) || {}; }
 function fixtureColor(it, S, idx, out) {
+  const SY = SYNC();
+  if (SY.col === 'uno') return out.set(SY.c1 || '#00e5ff');
+  if (SY.col === 'dos') return out.set(Math.floor(S.beat / 2) % 2 ? (SY.c2 || '#ff00aa') : (SY.c1 || '#00e5ff'));
+  if (SY.col === 'arcoiris') return out.setHSL(fract(S.t * 0.06), 1, 0.5);
+  if (SY.col === 'sala') { const st = S.sec === 'drop' ? Math.floor(S.beat) : Math.floor(S.beat / 4); return out.set(palColor(S.pal, st + (idx % 2 && SY.alt ? 1 : 0))); }
+  if (SY.col === 'cadena') return out.set(palColor(S.pal, Math.floor(S.beat) + Math.round((it.x || 0) * 0.2) + idx));
   const m = it.p.cmode || 'paleta';
   if (m === 'fijo') return out.set(it.p.color || '#ffffff');
   if (m === 'arcoiris') return out.setHSL(fract(S.t * 0.08 + idx * 0.07), 1, 0.5);
@@ -82030,7 +82038,7 @@ class Beam {
     this.mesh = new THREE.Mesh(BEAM_GEO, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
     FX.root.add(this.mesh);
     if (opt.floor !== false) {
-      this.spotMat = new THREE.MeshBasicMaterial({ map: Tex.get('spot'), color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -2 });
+      this.spotMat = new THREE.ShaderMaterial({ uniforms: { color: { value: new THREE.Color() }, gobo: { value: 0 }, time: { value: 0 } }, vertexShader: SCREEN_VERT, fragmentShader: SPOT_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -2 });
       this.spot = new THREE.Mesh(SPOT_GEO, this.spotMat); this.spot.renderOrder = 4; FX.root.add(this.spot);
     }
     this.floorY = 0;
@@ -82060,7 +82068,7 @@ class Beam {
         const r = Math.max(0.15, L * this.spread * 1.1), el = 1 / Math.max(0.25, -dir.y);
         s.rotation.set(-Math.PI / 2, 0, -Math.atan2(dir.z, dir.x));
         s.scale.set(r * el, r, 1);
-        this.spotMat.color.copy(color).multiplyScalar(Math.min(1.6, inten * 0.9 / (0.6 + r * 0.35)));
+        const su = this.spotMat.uniforms; su.color.value.copy(color).multiplyScalar(Math.min(1.6, inten * 0.9 / (0.6 + r * 0.35))); su.gobo.value = this.mat.uniforms.gobo.value; su.time.value = World.t;
       } else s.visible = false;
     }
     this.len = L;
@@ -82069,6 +82077,18 @@ class Beam {
   dispose() { FX.root.remove(this.mesh); this.mat.dispose(); if (this.spot) { FX.root.remove(this.spot); this.spotMat.dispose(); } }
 }
 const SPOT_GEO = new THREE.PlaneGeometry(2, 2);
+// mancha de luz en el suelo con el mismo dibujo (gobo) que el haz
+const SPOT_FRAG = `uniform vec3 color; uniform float gobo, time; varying vec2 vUv;
+void main(){ vec2 p = vUv*2.0-1.0; float r = length(p); if (r > 1.0) discard;
+  float a = atan(p.y, p.x)/6.2831853 + 0.5;
+  float base = pow(max(0.0, 1.0 - r), 1.3) + 0.35*smoothstep(0.35, 0.0, r);
+  float gm = 1.0; int G = int(gobo + 0.5);
+  if (G == 1) { vec2 c = vec2(a*10.0 + time*0.15, r*4.0 - time*0.6); gm = smoothstep(0.38, 0.22, length(fract(c)-0.5)) * 2.2; }
+  else if (G == 2) gm = 0.12 + 1.5 * step(0.55, fract(a*6.0 + time*0.25));
+  else if (G == 3) gm = 0.2 + 1.4 * step(0.5, fract(r*4.5 - time*1.2));
+  else if (G == 4) gm = 0.08 + 1.9 * pow(abs(sin(a*15.708 + time*0.6)), 6.0) * smoothstep(0.05, 0.25, r);
+  else if (G == 5) gm = 0.25 + 1.3 * (0.5+0.5*sin(p.x*9.0 + time*1.5 + 2.0*sin(p.y*7.0 - time))) * (0.5+0.5*sin(p.y*8.0 - time*1.2 + 2.0*sin(p.x*6.0 + time*0.7)));
+  gl_FragColor = vec4(color * base * gm, 1.0); }`;
 // distancia hasta salir de una caja (interior de una sala)
 function rayBoxExit(o, d, b) {
   let t = 1e9;
@@ -82612,8 +82632,11 @@ class Head {
 // patrones de movimiento: devuelve [pan, tilt] (pan 0 = hacia delante del objeto)
 const MOVES = [['auto', 'Auto (sigue la música)'], ['barrido', 'Barrido'], ['circulo', 'Círculos'], ['abanico', 'Abanico'], ['cruz', 'Cruzados'], ['ola', 'Ola'], ['aleatorio', 'Aleatorio'], ['publico', 'Al público'], ['cielo', 'Al cielo'], ['fijo', 'Fijo']];
 function headMove(it, S, i, n, out) {
-  let m = it.p.mov || 'auto';
-  const v = it.p.vel || 1, b = S.beat * v, t = S.t * v, k = it.idx || 0, fs = it.p.fase || 'escalonado', I = fs === 'unisono' ? 0 : i + k * n;
+  const SY = SYNC();
+  let m = SY.pat ? SY.pat : it.p.mov || 'auto';
+  const v = (it.p.vel || 1) * (SY.vel || 1), b = S.beat * v, t = S.t * v, k = it.idx || 0;
+  const fs = SY.mov && SY.mov !== 'libre' && SY.mov !== 'cadena' ? SY.mov : it.p.fase || 'escalonado';
+  const I = fs === 'unisono' ? 0 : SY.mov === 'cadena' ? i + Math.round((it.x || 0) * 0.35 + (it.z || 0) * 0.12) : i + k * n;
   if (m === 'auto') m = S.sec === 'drop' ? (Math.floor(S.bar / 4) % 2 ? 'abanico' : 'cruz') : S.sec === 'build' ? 'circulo' : S.sec === 'break' ? 'publico' : S.sec === 'intro' ? 'ola' : 'barrido';
   const off = (I - (n - 1) / 2) * 0.22;
   switch (m) {
@@ -82637,7 +82660,10 @@ function headMove(it, S, i, n, out) {
 }
 // intensidad según efecto
 function fxInten(it, S, i) {
-  let f = it.p.fx || 'auto';
+  const SY = SYNC();
+  let f = SY.fx || it.p.fx || 'auto';
+  if (SY.flash === 'drop' && S.party && S.sec === 'drop') f = 'pulso';
+  else if (SY.flash === 'siempre' && S.party) f = 'pulso';
   const b = S.beat, k = (it.idx || 0) + i;
   if (f === 'auto') f = S.sec === 'drop' ? (S.drop > 0.5 ? 'estrobo' : 'pulso') : S.sec === 'build' ? (S.secI >= 6 ? 'estrobo' : 'chase') : S.sec === 'break' ? 'respira' : 'ninguno';
   let v = 1;
@@ -82645,7 +82671,7 @@ function fxInten(it, S, i) {
   else if (f === 'estrobo') v = fract(b * 4) < 0.3 ? 1.2 : 0.05;
   else if (f === 'chase') v = (Math.floor(b * 2) % 4) === (k % 4) ? 1.1 : 0.15;
   else if (f === 'respira') v = 0.45 + 0.35 * Math.sin(S.t * 1.2 + k);
-  return v * (it.p.dim != null ? it.p.dim : 1) * S.master;
+  return v * (it.p.dim != null ? it.p.dim : 1) * S.master * (SY.dim != null ? SY.dim : 1);
 }
 const P_COLOR = [
   { k: 'cmode', n: 'Color', t: 'sel', o: [['paleta', 'Paleta de la sala'], ['fijo', 'Color fijo'], ['dos', 'Dos colores'], ['arcoiris', 'Arcoíris']], d: 'paleta' },
@@ -84564,7 +84590,7 @@ def('truss', {
         if (!movable) return;
         const sc = Club.data.trussScene || null; let mov = it.p.mov || 'fijo';
         if (sc) mov = sc === 'arriba' || sc === 'abajo' ? 'scene' : sc === 'caos' ? ['ola', 'auto', 'balanceo', 'giro', 'respira'][(it.idx || 0) % 5] : sc;
-        const v = it.p.vel || 1, t = S.t * v, ph = (it.x * 0.13 + it.z * 0.09) + (it.idx || 0) * 0.9;
+        const SY = SYNC(), v = (it.p.vel || 1) * (SY.vel || 1), t = S.t * v, ph = SY.mov === 'unisono' ? 0 : (it.x * 0.13 + it.z * 0.09) + (SY.mov === 'cadena' ? 0 : (it.idx || 0) * 0.9);
         let u = 0, tiltT = 0, spinV = 0;
         switch (mov) {
           case 'scene': u = sc === 'abajo' ? 1 : 0; break;
@@ -84700,9 +84726,117 @@ def('ledbar', {
           else f = 'chase';
         }
         u.m.value = MI[f] != null ? MI[f] : 0;
-        u.b.value = S.beat * speed + ph;
-        u.k.value = S.master * (p.dim != null ? p.dim : 0.45) * kk;
+        const SY = SYNC(); u.b.value = S.beat * speed * (SY.vel || 1) + (SY.mov === 'unisono' ? 0 : SY.mov === 'cadena' ? (it.x || 0) * 0.08 : ph);
+        u.k.value = S.master * (p.dim != null ? p.dim : 0.45) * kk * (SY.dim != null ? SY.dim : 1);
       }, dispose() { mat.dispose(); }
+    };
+  }
+});
+
+/* ---------- movimiento de cosas colgadas (subir, bajar, inclinar, girar) — compartido ---------- */
+function hangMove(it, S, dt, st, G) {
+  // st: estado { u, sw, spin } · G: { cy (centro en mundo), low (punto más bajo), axisX (inclinar sobre x) }
+  const SY = SYNC(), sc = Club.data.trussScene || null; let mov = it.p.mov2 || 'fijo';
+  if (sc) mov = sc === 'arriba' || sc === 'abajo' ? 'scene' : sc === 'caos' ? ['ola', 'auto', 'balanceo', 'giro', 'respira'][(it.idx || 0) % 5] : sc;
+  const v = (it.p.mvel || 1) * (SY.vel || 1), t = S.t * v, ph = SY.mov === 'unisono' ? 0 : (it.x * 0.13 + it.z * 0.09) + (it.idx || 0) * 0.9;
+  let u = 0, tiltT = 0, spinV = 0;
+  switch (mov) {
+    case 'scene': u = sc === 'abajo' ? 1 : 0; break;
+    case 'auto': u = !S.party ? 0 : S.sec === 'break' ? 0.95 : S.sec === 'build' ? 1 - S.secI / 8 : S.sec === 'drop' ? 0.05 + 0.08 * Math.pow(1 - fract(S.beat), 3) : S.sec === 'intro' ? 0.3 : 0.25 + 0.15 * Math.sin(S.beat * Math.PI / 8 + ph); break;
+    case 'ola': u = 0.5 + 0.5 * Math.sin(t * 0.7 + ph); break;
+    case 'drop': u = S.sec === 'drop' ? 1 : 0; break;
+    case 'respira': u = 0.5 + 0.5 * Math.sin(t * 0.25 + ph); break;
+    case 'balanceo': u = 0.3; tiltT = Math.sin(t * 0.6 + ph) * 0.3; break;
+    case 'giro': u = 0.2; spinV = 0.35 * v; break;
+    case 'manual': u = it.p.pos || 0; break;
+  }
+  const k = Math.min(1, dt * 0.9 * (mov === 'drop' || mov === 'scene' ? 2 : 1) * Math.max(0.5, v));
+  st.u += (u - st.u) * k; st.sw += (tiltT - st.sw) * Math.min(1, dt * 2); st.spin += spinV * dt; if (!spinV) st.spin *= Math.max(0, 1 - dt * 0.5);
+  const dy = -Math.min(it.p.rec || 3, Math.max(0, G.low - 2.3)) * st.u;
+  const r = it.rot || 0, ax = new V3(G.axisX ? 1 : 0, 0, G.axisX ? 0 : 1).applyAxisAngle(AX.y, r);
+  st.Mt = st.Mt || new THREE.Matrix4();
+  st.Mt.makeTranslation(it.x, G.cy + dy, it.z).multiply(new THREE.Matrix4().makeRotationY(st.spin)).multiply(new THREE.Matrix4().makeRotationAxis(ax, st.sw)).multiply(new THREE.Matrix4().makeTranslation(-it.x, -G.cy, -it.z));
+  return dy;
+}
+
+/* ---------- Corona de beams 2.0 ---------- */
+const RING_PATS = [['auto', 'Automático con la música'], ['corona', 'Corona (abre y cierra)'], ['flor', 'Flor (alternos)'], ['ola', 'Ola alrededor del aro'], ['tornado', 'Tornado (se retuercen)'], ['cruzados', 'Cruzados por el centro'], ['abanico', 'Abanico dentro y fuera'], ['giro', 'Giro rápido'], ['cielo', 'Al cielo'], ['aleatorio', 'Aleatorio'], ['fijo', 'Fijos']];
+def('beam_ring', {
+  cat: 'luces', name: 'Corona de beams', icon: '👑', w: 4, d: 4, hang: true,
+  desc: 'Aro de beams con muchas figuras (corona, flor, tornado, cruzados…). Se puede colgar con motores para que suba, baje, se incline y gire con la música, o ponerlo en un truss.',
+  params: [...P_COLOR,
+    { k: 'n', n: 'Número de beams', t: 'range', min: 4, max: 24, step: 1, d: 8 },
+    { k: 'radio', n: 'Radio del aro (m)', t: 'range', min: 0.8, max: 8, step: 0.1, d: 2 },
+    { k: 'tipo', n: 'Tipo de foco', t: 'sel', o: [['beam', 'Beam (haz fino)'], ['spot', 'Spot (medio)'], ['wash', 'Wash (ancho)']], d: 'beam' },
+    { k: 'patron', n: 'Figura', t: 'sel', o: RING_PATS, d: 'auto' },
+    { k: 'aper', n: 'Apertura máxima', t: 'range', min: 0, max: 1.4, step: 0.05, d: 0.6 },
+    { k: 'vel', n: 'Velocidad de las figuras', t: 'range', min: 0.1, max: 3, step: 0.1, d: 1 },
+    { k: 'gvel', n: 'Giro del aro (− izquierda · + derecha)', t: 'range', min: -3, max: 3, step: 0.1, d: 0.6 },
+    { k: 'fx', n: 'Efecto de intensidad', t: 'sel', o: [['auto', 'Auto'], ['ninguno', 'Ninguno'], ['pulso', 'Pulso'], ['estrobo', 'Estrobo'], ['chase', 'Persecución'], ['respira', 'Respira']], d: 'auto' },
+    { k: 'dim', n: 'Brillo', t: 'range', min: 0.1, max: 1.5, step: 0.05, d: 1 },
+    { k: 'gobo', n: 'Gobo (dibujo del haz)', t: 'sel', o: GOBOS, d: 'liso' },
+    { k: 'prisma', n: 'Prisma (haces por foco)', t: 'sel', o: [['1', '1'], ['3', '3'], ['5', '5']], d: '1' },
+    { k: 'haz', n: 'Intensidad del haz en el aire', t: 'range', min: 0.2, max: 2, step: 0.1, d: 1 },
+    { k: 'tinc', n: 'Inclinación del aro (°)', t: 'range', min: 0, max: 90, step: 5, d: 0 },
+    { k: 'cables', n: 'Colgado con motores y cables', t: 'sel', o: [['si', 'Sí'], ['no', 'No']], d: 'si' },
+    { k: 'mov2', n: 'Movimiento del aro', t: 'sel', o: TRUSS_MOV, d: 'fijo' },
+    { k: 'rec', n: 'Cuánto baja (m)', t: 'range', min: 0.5, max: 10, step: 0.5, d: 3, show: p => (p.mov2 || 'fijo') !== 'fijo' },
+    { k: 'mvel', n: 'Velocidad del movimiento', t: 'range', min: 0.2, max: 3, step: 0.1, d: 1, show: p => (p.mov2 || 'fijo') !== 'fijo' },
+    { k: 'pos', n: 'Posición manual (0 arriba · 1 abajo)', t: 'range', min: 0, max: 1, step: 0.05, d: 0, show: p => p.mov2 === 'manual' }],
+  build(it, ctx) {
+    const g = new THREE.Group(), R = it.p.radio || 2, n = it.p.n || 8, onTruss = it.p.montaje === 'truss';
+    const H = mountH(it, ctx, 7) - 0.3; it._w = it._d = Math.ceil(R * 2 + 0.6);
+    if (onTruss) rig(g, it, ctx, H + 0.3, 0.6);
+    const tilt = new THREE.Group(); tilt.position.y = H; tilt.rotation.x = -(it.p.tinc || 0) * DEG; g.add(tilt);
+    const ring = new THREE.Group(); tilt.add(ring);
+    mesh(new THREE.TorusGeometry(R, 0.07, 6, 64).rotateX(Math.PI / 2), M.dark, ring);
+    const sp = { beam: 0.025, spot: 0.05, wash: 0.12 }[it.p.tipo || 'beam'];
+    const heads = []; for (let i = 0; i < n; i++) { const a = i / n * TAU; heads.push(new Head(ring, Math.cos(a) * R, 0, Math.sin(a) * R, { spread: sp, soft: it.p.tipo === 'wash' ? 0.8 : 1.3, hang: false, wash: it.p.tipo === 'wash' })); }
+    // motores y cables al techo
+    const cables = [], cableGeo = new THREE.CylinderGeometry(0.012, 0.012, 1, 4).translate(0, 0.5, 0);
+    if (!onTruss && (it.p.cables || 'si') === 'si' && ctx.interior) {
+      const mg = new GB(); const inc = (it.p.tinc || 0) * DEG;
+      for (let k = 0; k < 3; k++) { const a = k / 3 * TAU + 0.3, x = Math.cos(a) * R, z0 = Math.sin(a) * R, y = H + 0.1 - z0 * Math.sin(inc), z = z0 * Math.cos(inc);
+        bx(mg, x, y + 0.2, z, 0.22, 0.32, 0.22); const c = mesh(cableGeo, M.dark, g, x, y + 0.36, z, false); c.userData.top = ctx.ceil; cables.push(c); }
+      mesh(mg.build(), M.black, g); for (const c of cables) c.scale.y = Math.max(0.01, ctx.ceil - c.position.y);
+    }
+    const st = { u: 0, sw: 0, spin: 0 }, mS = new THREE.Matrix4(); let spin = 0;
+    return {
+      g, update(S, dt) {
+        dt = Math.min(0.1, dt || 0.016);
+        const SY = SYNC(), v = (it.p.vel || 1) * (SY.vel || 1), b = S.beat * v;
+        let pat = it.p.patron || 'auto';
+        if (pat === 'auto') pat = !S.party ? 'fijo' : S.sec === 'intro' ? 'ola' : S.sec === 'break' ? 'corona' : S.sec === 'build' ? 'tornado' : S.sec === 'drop' ? ['flor', 'cruzados', 'abanico', 'giro'][Math.floor(S.secI / 4) % 4] : ['corona', 'ola'][Math.floor(S.bar / 8) % 2];
+        const ap = it.p.aper != null ? it.p.aper : 0.6, gv = it.p.gvel != null ? it.p.gvel : 0.6;
+        spin += dt * 0.4 * gv * (pat === 'giro' ? 4 : S.sec === 'build' && it.p.patron === 'auto' ? 1 + S.secI * 0.3 : 1);
+        ring.rotation.y = spin;
+        heads.forEach((h, i) => {
+          const a = i / n * TAU, base = -a + Math.PI / 2, I = SY.mov === 'unisono' ? 0 : i;
+          let pan = base, tl = ap;
+          switch (pat) {
+            case 'corona': tl = ap * (0.55 + 0.45 * Math.sin(b * Math.PI / 4)); break;
+            case 'flor': tl = ap * ((I + Math.floor(b / 2)) % 2 ? 1 : 0.25); break;
+            case 'ola': tl = ap * (0.5 + 0.5 * Math.sin(b * Math.PI / 2 - a * 2)); break;
+            case 'tornado': pan = base + 0.9 * Math.sin(b * Math.PI / 4); tl = ap * 0.85; break;
+            case 'cruzados': pan = base + Math.PI; tl = ap * (0.5 + 0.35 * Math.sin(b * Math.PI / 2)); break;
+            case 'abanico': pan = (I % 2) ? base : base + Math.PI; tl = ap * (0.4 + 0.6 * (0.5 + 0.5 * Math.sin(b * Math.PI / 2))); break;
+            case 'giro': tl = ap * 0.75; break;
+            case 'cielo': tl = Math.PI - 0.3 - ap * 0.3 * (0.5 + 0.5 * Math.sin(b * Math.PI / 4 + a)); break;
+            case 'aleatorio': pan = base + (noise1(S.t * 0.5 * v + I * 7.1) - 0.5) * 2; tl = ap * noise1(S.t * 0.6 * v + I * 3.3 + 50) * 1.3; break;
+            default: tl = ap;
+          }
+          h.aim(pan, tl); fixtureColor(it, S, i, _col); h.render(_col, fxInten(it, S, i) * 1.2, S, it.p);
+        });
+        for (const c of cables) c.scale.y = Math.max(0.01, c.userData.top - c.position.y);
+        if (onTruss) return;
+        const mv = (it.p.mov2 || 'fijo') !== 'fijo' || Club.data.trussScene;
+        if (!mv && !g.matrixAutoUpdate && st.u < 0.001) { g.matrixAutoUpdate = true; return; }
+        if (!mv && g.matrixAutoUpdate) return;
+        const o = Club.items.get(it.id); if (!o || o.R.g !== g) return;
+        const dy = hangMove(it, S, dt, st, { cy: o.base + H, low: o.base + H - R * Math.sin((it.p.tinc || 0) * DEG), axisX: true });
+        mS.compose(g.position, g.quaternion, g.scale); g.matrixAutoUpdate = false; g.matrix.multiplyMatrices(st.Mt, mS);
+        for (const c of cables) c.scale.y = Math.max(0.01, c.userData.top - c.position.y - dy);
+      }, dispose() { heads.forEach(h => h.dispose()); }
     };
   }
 });
@@ -85515,7 +85649,7 @@ const CSS = `
 .chip{pointer-events:auto;background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:4px 10px;font-size:12px;line-height:1.3;backdrop-filter:blur(8px)}
 .help li{margin:6px 0;color:var(--tx)} .help b{color:var(--cy)}
 `;
-const LIVE_KEYS = new Set(['rec', 'pos', 'dim', 'fondo', 'fxp', 'dir', 'tam', 'pxm', 'strobo', 'amp', 'incl', 'fase', 'zoom', 'gobo', 'prisma', 'haz', 'ccol', 'unico', 'c1', 'c2', 'aper', 'gros', 'parp', 'puntos', 'barre', 'dots', 'tam', 'seg', 'fig', 'anim', 'tcol', 'tvel', 'tfondo', 'giro', 'gvel', 'ldim', 'lcm', 'lcol', 'lcol2', 'lmov', 'lvel', 'lfx', 'llc', 'lpat', 'lact', 'lvel2', 'ldim2', 'sco2', 'sfire', 'cmode', 'color2', 'mov', 'pan', 'tilt', 'vel', 'fx', 'dim', 'trig', 'lc', 'pat', 'act', 'dens', 'ang', 'cc', 'parp', 'luz', 'fxp', 'beng']);
+const LIVE_KEYS = new Set(['patron', 'gvel', 'mov2', 'mvel', 'rec', 'pos', 'dim', 'fondo', 'fxp', 'dir', 'tam', 'pxm', 'strobo', 'amp', 'incl', 'fase', 'zoom', 'gobo', 'prisma', 'haz', 'ccol', 'unico', 'c1', 'c2', 'aper', 'gros', 'parp', 'puntos', 'barre', 'dots', 'tam', 'seg', 'fig', 'anim', 'tcol', 'tvel', 'tfondo', 'giro', 'gvel', 'ldim', 'lcm', 'lcol', 'lcol2', 'lmov', 'lvel', 'lfx', 'llc', 'lpat', 'lact', 'lvel2', 'ldim2', 'sco2', 'sfire', 'cmode', 'color2', 'mov', 'pan', 'tilt', 'vel', 'fx', 'dim', 'trig', 'lc', 'pat', 'act', 'dens', 'ang', 'cc', 'parp', 'luz', 'fxp', 'beng']);
 const COLOR_REBUILD = new Set(['stilts', 'sofa', 'lamp', 'fairy', 'pergola', 'tree', 'balibed', 'umbrella', 'letters', 'dancers', 'led_dancers', 'gerb']);
 
 const UI = {
@@ -85552,6 +85686,8 @@ const UI = {
       const hung = Club.data.items.filter(q => q.type === 'truss' && TRUSS_SUJ(q) === 'techo').length;
       this.toast('Truss: ' + n[1] + (hung ? '' : ' · (pon algún truss colgado del techo)'));
     }, 'ic'); tb.title = 'Movimiento de los truss colgados';
+    this.tbBtn = tb;
+    const sy = this.btn(fx, '🎛️', () => this.syncPanel(), 'ic'); sy.title = 'Sincronizar toda la producción'; this.syBtn = sy;
     // categorías
     const cats = this.catsEl = el('div', null, null, hud); cats.id = 'cats';
     this.catBtns = {};
@@ -85737,6 +85873,30 @@ const UI = {
   },
   hideBar() { this.bar.style.display = 'none'; },
   /* ---------- inspector ---------- */
+  // panel de sincronización: manda sobre todas las luces, barras LED, coronas y estructuras a la vez
+  syncPanel() {
+    const D = Club.data; D.sync = D.sync || {}; const SY = D.sync;
+    SY.est = D.trussScene || '';
+    const P = [
+      { k: 'pat', n: 'Movimiento de todos los focos', t: 'sel', o: [['', 'Cada foco con el suyo'], ['auto', 'Automático con la música'], ['barrido', 'Barrido'], ['circulo', 'Círculos'], ['abanico', 'Abanico'], ['cruz', 'Cruzados'], ['ola', 'Ola'], ['publico', 'Al público'], ['cielo', 'Al cielo'], ['aleatorio', 'Aleatorio']], d: '' },
+      { k: 'mov', n: 'Sincronización entre aparatos', t: 'sel', o: [['libre', 'Cada uno a su ritmo'], ['unisono', 'Todos a la vez (unísono)'], ['espejo', 'En espejo'], ['cadena', 'En cadena por la sala (ola de lado a lado)']], d: 'libre' },
+      { k: 'col', n: 'Color de toda la producción', t: 'sel', o: [['libre', 'Cada aparato el suyo'], ['sala', 'Todos con la paleta de la sala, a la vez'], ['cadena', 'Paleta en cadena por la sala'], ['uno', 'Un solo color'], ['dos', 'Dos colores alternos al ritmo'], ['arcoiris', 'Arcoíris sincronizado']], d: 'libre' },
+      { k: 'c1', n: 'Color 1', t: 'color', d: '#00e5ff', show: o => o.col === 'uno' || o.col === 'dos' },
+      { k: 'c2', n: 'Color 2', t: 'color', d: '#ff1fd1', show: o => o.col === 'dos' },
+      { k: 'fx', n: 'Efecto de intensidad para todos', t: 'sel', o: [['', 'Cada uno el suyo'], ['auto', 'Automático con la música'], ['ninguno', 'Encendidos'], ['pulso', 'Pulso al ritmo'], ['chase', 'Persecución'], ['estrobo', 'Estrobo'], ['respira', 'Respira']], d: '' },
+      { k: 'flash', n: 'Golpe de luz con el bombo', t: 'sel', o: [['no', 'No'], ['drop', 'Solo en los drops'], ['siempre', 'Siempre']], d: 'no' },
+      { k: 'vel', n: 'Velocidad general', t: 'range', min: 0.25, max: 3, step: 0.05, d: 1 },
+      { k: 'dim', n: 'Brillo general', t: 'range', min: 0.1, max: 1.5, step: 0.05, d: 1 },
+      { k: 'est', n: 'Estructuras colgadas y coronas', t: 'sel', o: TRUSS_SCENES.map(x => [x[0] || '', x[1]]), d: '' }
+    ];
+    const m = this.modal('<h2>🎛️ Sincronizar la producción</h2><p style="opacity:.75;margin:0 0 8px">Estos ajustes mandan sobre todas las luces, láseres de cabeza, barras LED, coronas y estructuras a la vez. Déjalos en «cada uno» para que cada aparato use su propia configuración.</p><div class="sf"></div><div class="row" style="margin-top:10px"></div>');
+    const upd = () => { const any = Object.keys(SY).some(k => k !== 'est' && SY[k] && !['libre', 'no', ''].includes(SY[k]) && !(k === 'vel' && SY[k] === 1) && !(k === 'dim' && SY[k] === 1)) || !!D.trussScene; this.syBtn.classList.toggle('on', any); this.tbBtn.classList.toggle('on', !!D.trussScene); };
+    this.form(m.d.querySelector('.sf'), SY, P, (k, v) => { if (k === 'est') D.trussScene = v || null; upd(); });
+    const row = m.d.querySelector('.row');
+    this.btn(row, '↺ Cada uno a su aire', () => { for (const k of Object.keys(SY)) delete SY[k]; D.trussScene = null; upd(); m.close(); this.toast('Sincronización quitada: cada aparato con su configuración'); }, 'sm');
+    this.btn(row, '✓ Listo', () => m.close(), 'on');
+    upd();
+  },
   form(parent, obj, params, onChange) {
     const redraw = () => {
       parent.innerHTML = '';

@@ -67,7 +67,7 @@ const CSS = `
 .chip{pointer-events:auto;background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:4px 10px;font-size:12px;line-height:1.3;backdrop-filter:blur(8px)}
 .help li{margin:6px 0;color:var(--tx)} .help b{color:var(--cy)}
 `;
-const LIVE_KEYS = new Set(['rec', 'pos', 'dim', 'fondo', 'fxp', 'dir', 'tam', 'pxm', 'strobo', 'amp', 'incl', 'fase', 'zoom', 'gobo', 'prisma', 'haz', 'ccol', 'unico', 'c1', 'c2', 'aper', 'gros', 'parp', 'puntos', 'barre', 'dots', 'tam', 'seg', 'fig', 'anim', 'tcol', 'tvel', 'tfondo', 'giro', 'gvel', 'ldim', 'lcm', 'lcol', 'lcol2', 'lmov', 'lvel', 'lfx', 'llc', 'lpat', 'lact', 'lvel2', 'ldim2', 'sco2', 'sfire', 'cmode', 'color2', 'mov', 'pan', 'tilt', 'vel', 'fx', 'dim', 'trig', 'lc', 'pat', 'act', 'dens', 'ang', 'cc', 'parp', 'luz', 'fxp', 'beng']);
+const LIVE_KEYS = new Set(['patron', 'gvel', 'mov2', 'mvel', 'rec', 'pos', 'dim', 'fondo', 'fxp', 'dir', 'tam', 'pxm', 'strobo', 'amp', 'incl', 'fase', 'zoom', 'gobo', 'prisma', 'haz', 'ccol', 'unico', 'c1', 'c2', 'aper', 'gros', 'parp', 'puntos', 'barre', 'dots', 'tam', 'seg', 'fig', 'anim', 'tcol', 'tvel', 'tfondo', 'giro', 'gvel', 'ldim', 'lcm', 'lcol', 'lcol2', 'lmov', 'lvel', 'lfx', 'llc', 'lpat', 'lact', 'lvel2', 'ldim2', 'sco2', 'sfire', 'cmode', 'color2', 'mov', 'pan', 'tilt', 'vel', 'fx', 'dim', 'trig', 'lc', 'pat', 'act', 'dens', 'ang', 'cc', 'parp', 'luz', 'fxp', 'beng']);
 const COLOR_REBUILD = new Set(['stilts', 'sofa', 'lamp', 'fairy', 'pergola', 'tree', 'balibed', 'umbrella', 'letters', 'dancers', 'led_dancers', 'gerb']);
 
 const UI = {
@@ -104,6 +104,8 @@ const UI = {
       const hung = Club.data.items.filter(q => q.type === 'truss' && TRUSS_SUJ(q) === 'techo').length;
       this.toast('Truss: ' + n[1] + (hung ? '' : ' · (pon algún truss colgado del techo)'));
     }, 'ic'); tb.title = 'Movimiento de los truss colgados';
+    this.tbBtn = tb;
+    const sy = this.btn(fx, '🎛️', () => this.syncPanel(), 'ic'); sy.title = 'Sincronizar toda la producción'; this.syBtn = sy;
     // categorías
     const cats = this.catsEl = el('div', null, null, hud); cats.id = 'cats';
     this.catBtns = {};
@@ -289,6 +291,30 @@ const UI = {
   },
   hideBar() { this.bar.style.display = 'none'; },
   /* ---------- inspector ---------- */
+  // panel de sincronización: manda sobre todas las luces, barras LED, coronas y estructuras a la vez
+  syncPanel() {
+    const D = Club.data; D.sync = D.sync || {}; const SY = D.sync;
+    SY.est = D.trussScene || '';
+    const P = [
+      { k: 'pat', n: 'Movimiento de todos los focos', t: 'sel', o: [['', 'Cada foco con el suyo'], ['auto', 'Automático con la música'], ['barrido', 'Barrido'], ['circulo', 'Círculos'], ['abanico', 'Abanico'], ['cruz', 'Cruzados'], ['ola', 'Ola'], ['publico', 'Al público'], ['cielo', 'Al cielo'], ['aleatorio', 'Aleatorio']], d: '' },
+      { k: 'mov', n: 'Sincronización entre aparatos', t: 'sel', o: [['libre', 'Cada uno a su ritmo'], ['unisono', 'Todos a la vez (unísono)'], ['espejo', 'En espejo'], ['cadena', 'En cadena por la sala (ola de lado a lado)']], d: 'libre' },
+      { k: 'col', n: 'Color de toda la producción', t: 'sel', o: [['libre', 'Cada aparato el suyo'], ['sala', 'Todos con la paleta de la sala, a la vez'], ['cadena', 'Paleta en cadena por la sala'], ['uno', 'Un solo color'], ['dos', 'Dos colores alternos al ritmo'], ['arcoiris', 'Arcoíris sincronizado']], d: 'libre' },
+      { k: 'c1', n: 'Color 1', t: 'color', d: '#00e5ff', show: o => o.col === 'uno' || o.col === 'dos' },
+      { k: 'c2', n: 'Color 2', t: 'color', d: '#ff1fd1', show: o => o.col === 'dos' },
+      { k: 'fx', n: 'Efecto de intensidad para todos', t: 'sel', o: [['', 'Cada uno el suyo'], ['auto', 'Automático con la música'], ['ninguno', 'Encendidos'], ['pulso', 'Pulso al ritmo'], ['chase', 'Persecución'], ['estrobo', 'Estrobo'], ['respira', 'Respira']], d: '' },
+      { k: 'flash', n: 'Golpe de luz con el bombo', t: 'sel', o: [['no', 'No'], ['drop', 'Solo en los drops'], ['siempre', 'Siempre']], d: 'no' },
+      { k: 'vel', n: 'Velocidad general', t: 'range', min: 0.25, max: 3, step: 0.05, d: 1 },
+      { k: 'dim', n: 'Brillo general', t: 'range', min: 0.1, max: 1.5, step: 0.05, d: 1 },
+      { k: 'est', n: 'Estructuras colgadas y coronas', t: 'sel', o: TRUSS_SCENES.map(x => [x[0] || '', x[1]]), d: '' }
+    ];
+    const m = this.modal('<h2>🎛️ Sincronizar la producción</h2><p style="opacity:.75;margin:0 0 8px">Estos ajustes mandan sobre todas las luces, láseres de cabeza, barras LED, coronas y estructuras a la vez. Déjalos en «cada uno» para que cada aparato use su propia configuración.</p><div class="sf"></div><div class="row" style="margin-top:10px"></div>');
+    const upd = () => { const any = Object.keys(SY).some(k => k !== 'est' && SY[k] && !['libre', 'no', ''].includes(SY[k]) && !(k === 'vel' && SY[k] === 1) && !(k === 'dim' && SY[k] === 1)) || !!D.trussScene; this.syBtn.classList.toggle('on', any); this.tbBtn.classList.toggle('on', !!D.trussScene); };
+    this.form(m.d.querySelector('.sf'), SY, P, (k, v) => { if (k === 'est') D.trussScene = v || null; upd(); });
+    const row = m.d.querySelector('.row');
+    this.btn(row, '↺ Cada uno a su aire', () => { for (const k of Object.keys(SY)) delete SY[k]; D.trussScene = null; upd(); m.close(); this.toast('Sincronización quitada: cada aparato con su configuración'); }, 'sm');
+    this.btn(row, '✓ Listo', () => m.close(), 'on');
+    upd();
+  },
   form(parent, obj, params, onChange) {
     const redraw = () => {
       parent.innerHTML = '';

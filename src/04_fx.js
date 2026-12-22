@@ -57,7 +57,7 @@ class Beam {
     this.mesh = new THREE.Mesh(BEAM_GEO, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
     FX.root.add(this.mesh);
     if (opt.floor !== false) {
-      this.spotMat = new THREE.MeshBasicMaterial({ map: Tex.get('spot'), color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -2 });
+      this.spotMat = new THREE.ShaderMaterial({ uniforms: { color: { value: new THREE.Color() }, gobo: { value: 0 }, time: { value: 0 } }, vertexShader: SCREEN_VERT, fragmentShader: SPOT_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -2 });
       this.spot = new THREE.Mesh(SPOT_GEO, this.spotMat); this.spot.renderOrder = 4; FX.root.add(this.spot);
     }
     this.floorY = 0;
@@ -87,7 +87,7 @@ class Beam {
         const r = Math.max(0.15, L * this.spread * 1.1), el = 1 / Math.max(0.25, -dir.y);
         s.rotation.set(-Math.PI / 2, 0, -Math.atan2(dir.z, dir.x));
         s.scale.set(r * el, r, 1);
-        this.spotMat.color.copy(color).multiplyScalar(Math.min(1.6, inten * 0.9 / (0.6 + r * 0.35)));
+        const su = this.spotMat.uniforms; su.color.value.copy(color).multiplyScalar(Math.min(1.6, inten * 0.9 / (0.6 + r * 0.35))); su.gobo.value = this.mat.uniforms.gobo.value; su.time.value = World.t;
       } else s.visible = false;
     }
     this.len = L;
@@ -96,6 +96,18 @@ class Beam {
   dispose() { FX.root.remove(this.mesh); this.mat.dispose(); if (this.spot) { FX.root.remove(this.spot); this.spotMat.dispose(); } }
 }
 const SPOT_GEO = new THREE.PlaneGeometry(2, 2);
+// mancha de luz en el suelo con el mismo dibujo (gobo) que el haz
+const SPOT_FRAG = `uniform vec3 color; uniform float gobo, time; varying vec2 vUv;
+void main(){ vec2 p = vUv*2.0-1.0; float r = length(p); if (r > 1.0) discard;
+  float a = atan(p.y, p.x)/6.2831853 + 0.5;
+  float base = pow(max(0.0, 1.0 - r), 1.3) + 0.35*smoothstep(0.35, 0.0, r);
+  float gm = 1.0; int G = int(gobo + 0.5);
+  if (G == 1) { vec2 c = vec2(a*10.0 + time*0.15, r*4.0 - time*0.6); gm = smoothstep(0.38, 0.22, length(fract(c)-0.5)) * 2.2; }
+  else if (G == 2) gm = 0.12 + 1.5 * step(0.55, fract(a*6.0 + time*0.25));
+  else if (G == 3) gm = 0.2 + 1.4 * step(0.5, fract(r*4.5 - time*1.2));
+  else if (G == 4) gm = 0.08 + 1.9 * pow(abs(sin(a*15.708 + time*0.6)), 6.0) * smoothstep(0.05, 0.25, r);
+  else if (G == 5) gm = 0.25 + 1.3 * (0.5+0.5*sin(p.x*9.0 + time*1.5 + 2.0*sin(p.y*7.0 - time))) * (0.5+0.5*sin(p.y*8.0 - time*1.2 + 2.0*sin(p.x*6.0 + time*0.7)));
+  gl_FragColor = vec4(color * base * gm, 1.0); }`;
 // distancia hasta salir de una caja (interior de una sala)
 function rayBoxExit(o, d, b) {
   let t = 1e9;

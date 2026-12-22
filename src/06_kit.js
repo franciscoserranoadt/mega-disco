@@ -107,8 +107,11 @@ class Head {
 // patrones de movimiento: devuelve [pan, tilt] (pan 0 = hacia delante del objeto)
 const MOVES = [['auto', 'Auto (sigue la música)'], ['barrido', 'Barrido'], ['circulo', 'Círculos'], ['abanico', 'Abanico'], ['cruz', 'Cruzados'], ['ola', 'Ola'], ['aleatorio', 'Aleatorio'], ['publico', 'Al público'], ['cielo', 'Al cielo'], ['fijo', 'Fijo']];
 function headMove(it, S, i, n, out) {
-  let m = it.p.mov || 'auto';
-  const v = it.p.vel || 1, b = S.beat * v, t = S.t * v, k = it.idx || 0, fs = it.p.fase || 'escalonado', I = fs === 'unisono' ? 0 : i + k * n;
+  const SY = SYNC();
+  let m = SY.pat ? SY.pat : it.p.mov || 'auto';
+  const v = (it.p.vel || 1) * (SY.vel || 1), b = S.beat * v, t = S.t * v, k = it.idx || 0;
+  const fs = SY.mov && SY.mov !== 'libre' && SY.mov !== 'cadena' ? SY.mov : it.p.fase || 'escalonado';
+  const I = fs === 'unisono' ? 0 : SY.mov === 'cadena' ? i + Math.round((it.x || 0) * 0.35 + (it.z || 0) * 0.12) : i + k * n;
   if (m === 'auto') m = S.sec === 'drop' ? (Math.floor(S.bar / 4) % 2 ? 'abanico' : 'cruz') : S.sec === 'build' ? 'circulo' : S.sec === 'break' ? 'publico' : S.sec === 'intro' ? 'ola' : 'barrido';
   const off = (I - (n - 1) / 2) * 0.22;
   switch (m) {
@@ -132,7 +135,10 @@ function headMove(it, S, i, n, out) {
 }
 // intensidad según efecto
 function fxInten(it, S, i) {
-  let f = it.p.fx || 'auto';
+  const SY = SYNC();
+  let f = SY.fx || it.p.fx || 'auto';
+  if (SY.flash === 'drop' && S.party && S.sec === 'drop') f = 'pulso';
+  else if (SY.flash === 'siempre' && S.party) f = 'pulso';
   const b = S.beat, k = (it.idx || 0) + i;
   if (f === 'auto') f = S.sec === 'drop' ? (S.drop > 0.5 ? 'estrobo' : 'pulso') : S.sec === 'build' ? (S.secI >= 6 ? 'estrobo' : 'chase') : S.sec === 'break' ? 'respira' : 'ninguno';
   let v = 1;
@@ -140,7 +146,7 @@ function fxInten(it, S, i) {
   else if (f === 'estrobo') v = fract(b * 4) < 0.3 ? 1.2 : 0.05;
   else if (f === 'chase') v = (Math.floor(b * 2) % 4) === (k % 4) ? 1.1 : 0.15;
   else if (f === 'respira') v = 0.45 + 0.35 * Math.sin(S.t * 1.2 + k);
-  return v * (it.p.dim != null ? it.p.dim : 1) * S.master;
+  return v * (it.p.dim != null ? it.p.dim : 1) * S.master * (SY.dim != null ? SY.dim : 1);
 }
 const P_COLOR = [
   { k: 'cmode', n: 'Color', t: 'sel', o: [['paleta', 'Paleta de la sala'], ['fijo', 'Color fijo'], ['dos', 'Dos colores'], ['arcoiris', 'Arcoíris']], d: 'paleta' },
