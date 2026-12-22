@@ -257,7 +257,7 @@ def('fog_low', { desc: 'Humo denso que se arrastra por el suelo, como hielo seco
         const tr = it.p.trig || 'siempre'; const on = S.manual.co2 || (S.party && (tr === 'siempre' || (tr === 'break' && (S.sec === 'break' || S.sec === 'build')) || (tr === 'drop' && S.sec === 'drop')));
         if (!on) return; acc += dt * 10 * (it.p.dens || 1) * (QN() >= 2 ? 1 : 0.5);
         g.updateWorldMatrix(true, false); _v2.set(0, 0, 1).transformDirection(g.matrixWorld);
-        while (acc > 1) { acc--; o.set(0, 0.2, 0.4).applyMatrix4(g.matrixWorld); const c = _col.set(palColor(S.pal, (Math.random() * 3) | 0)).lerp(_col2.setRGB(0.8, 0.8, 0.85), 0.6).multiplyScalar(0.55); FX.smoke.emit(o.x, 0.15, o.z, _v2.x * (2 + Math.random() * 2) + (Math.random() - 0.5) * 1.5, 0.05, _v2.z * (2 + Math.random() * 2) + (Math.random() - 0.5) * 1.5, c, 7 + Math.random() * 4, 1.2, -0.02, 0.35, 0.55, 0.32); }
+        while (acc > 1) { acc--; o.set(0, 0.2, 0.4).applyMatrix4(g.matrixWorld); const c = _col.set(palColor(S.pal, (Math.random() * 3) | 0)).lerp(_col2.setRGB(0.8, 0.8, 0.85), 0.6).multiplyScalar(0.55); const fy = Club.groundAt(o.x, o.z), j = FX.smoke.emit(o.x, fy + 0.15, o.z, _v2.x * (2.5 + Math.random() * 2.5) + (Math.random() - 0.5) * 2, 0, _v2.z * (2.5 + Math.random() * 2.5) + (Math.random() - 0.5) * 2, c, 7 + Math.random() * 4, 0.9, 0.2, 0.3, 0.45, 0.34); if (j >= 0) { FX.smoke.fy[j] = fy; FX.smoke.fl[j] = 2; } }   // pegado al suelo real (también en pistas hundidas)
       }
     };
   }

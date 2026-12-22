@@ -190,7 +190,7 @@ class Pool {
     return i;
   }
   update(dt) {
-    let n = this.n; const P = this.p, V = this.v, k = this.kind;
+    let n = this.n; const P = this.p, V = this.v, k = this.kind; this.fr = (this.fr || 0) + 1;
     for (let i = 0; i < n; i++) {
       this.life[i] -= dt;
       if (this.life[i] <= 0) { // compactar
@@ -206,6 +206,11 @@ class Pool {
         this.g[i] = 0.15; this.dr[i] = 0.45; this.gr[i] = 1.1 + Math.random() * 0.6; this.fl[i] = 2;
         this.life[i] = 3.5 + Math.random() * 3.5; this.L[i] = this.life[i] / 0.8; this.a0[i] = Math.min(0.55, this.a0[i] * 1.1); this.sz[i] = Math.max(this.sz[i], 0.9);   // se ve en cuanto toca el suelo
         if (this.spawn.length < 60) for (let q = 0; q < 2; q++) this.spawn.push(P[i3], this.fy[i], P[i3 + 2], this.c[i3], this.c[i3 + 1], this.c[i3 + 2]);   // más niebla a ras de suelo
+      }
+      if (this.fl[i] === 2 && (i & 3) === (this.fr & 3) && typeof Club !== 'undefined' && Club.groundAt) {   // niebla a ras de suelo: cae por los escalones y no atraviesa los muros de la pista
+        const gy = Club.groundAt(P[i3], P[i3 + 2]);
+        if (gy < this.fy[i] - 0.1) { this.fy[i] = gy; V[i3 + 1] = -1.5; }
+        else if (gy > this.fy[i] + 0.1) { P[i3] -= V[i3] * dt * 4; P[i3 + 2] -= V[i3 + 2] * dt * 4; V[i3] *= -0.4; V[i3 + 2] *= -0.4; }
       }
       if (this.fl[i] === 2) { if (P[i3 + 1] < this.fy[i] + 0.08) { P[i3 + 1] = this.fy[i] + 0.08; V[i3 + 1] = Math.abs(V[i3 + 1]) * 0.1; } }
       else if (this.fl[i] === 0 && P[i3 + 1] < 0.05 && V[i3 + 1] < 0) { if (k === 'confetti') { P[i3 + 1] = 0.03; V[i3] = V[i3 + 1] = V[i3 + 2] = 0; this.spin[i] = 0; } else { P[i3 + 1] = 0.05; V[i3 + 1] *= -0.3; } }
