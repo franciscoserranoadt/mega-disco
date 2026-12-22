@@ -81978,7 +81978,7 @@ const FX = {
     this.root = new THREE.Group(); scene.add(this.root);
     const q = QN();
     this.sparks = new Pool([1600, 2600, 4500, 7000][q], 'spark');
-    this.smoke = new Pool([260, 480, 800, 1200][q], 'smoke');
+    this.smoke = new Pool([400, 800, 1400, 2000][q], 'smoke');
     this.confetti = new Pool([700, 1100, 1800, 2600][q], 'confetti');
     for (const p of [this.sparks, this.smoke, this.confetti]) this.root.add(p.points);
     Fireworks.pool = this.sparks;
@@ -82145,7 +82145,7 @@ class Pool {
   constructor(max, kind) {
     this.max = max; this.kind = kind;
     this.p = new Float32Array(max * 3); this.c = new Float32Array(max * 3); this.sz = new Float32Array(max); this.a = new Float32Array(max); this.r = new Float32Array(max);
-    this.v = new Float32Array(max * 3); this.life = new Float32Array(max); this.L = new Float32Array(max); this.g = new Float32Array(max); this.dr = new Float32Array(max); this.gr = new Float32Array(max); this.a0 = new Float32Array(max); this.spin = new Float32Array(max);
+    this.v = new Float32Array(max * 3); this.life = new Float32Array(max); this.L = new Float32Array(max); this.g = new Float32Array(max); this.dr = new Float32Array(max); this.gr = new Float32Array(max); this.a0 = new Float32Array(max); this.spin = new Float32Array(max); this.fy = new Float32Array(max); this.fl = new Uint8Array(max);
     this.n = 0;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); geo.setAttribute('color', new THREE.BufferAttribute(this.c, 3));
@@ -82154,12 +82154,13 @@ class Pool {
     this.points = new THREE.Points(geo, this.mat); this.points.frustumCulled = false; this.points.renderOrder = kind === 'smoke' ? 3 : 7;
   }
   emit(x, y, z, vx, vy, vz, color, life, size, grav, drag, grow, alpha, spin) {
-    if (this.n >= this.max) return;
+    if (this.n >= this.max) return -1;
     const i = this.n++, i3 = i * 3;
     this.p[i3] = x; this.p[i3 + 1] = y; this.p[i3 + 2] = z; this.v[i3] = vx; this.v[i3 + 1] = vy; this.v[i3 + 2] = vz;
     this.c[i3] = color.r; this.c[i3 + 1] = color.g; this.c[i3 + 2] = color.b;
     this.life[i] = this.L[i] = life; this.sz[i] = size; this.g[i] = grav || 0; this.dr[i] = drag || 0; this.gr[i] = grow || 0; this.a0[i] = alpha == null ? 1 : alpha;
-    this.r[i] = Math.random() * TAU; this.spin[i] = spin || 0; this.a[i] = this.a0[i];
+    this.r[i] = Math.random() * TAU; this.spin[i] = spin || 0; this.a[i] = this.a0[i]; this.fy[i] = 0; this.fl[i] = 0;
+    return i;
   }
   update(dt) {
     let n = this.n; const P = this.p, V = this.v, k = this.kind;
@@ -82171,7 +82172,15 @@ class Pool {
       const i3 = i * 3, d = Math.exp(-this.dr[i] * dt);
       V[i3] *= d; V[i3 + 1] = V[i3 + 1] * d - this.g[i] * dt; V[i3 + 2] *= d;
       P[i3] += V[i3] * dt; P[i3 + 1] += V[i3 + 1] * dt; P[i3 + 2] += V[i3 + 2] * dt;
-      if (P[i3 + 1] < 0.05 && V[i3 + 1] < 0) { if (k === 'confetti') { P[i3 + 1] = 0.03; V[i3] = V[i3 + 1] = V[i3 + 2] = 0; this.spin[i] = 0; } else { P[i3 + 1] = 0.05; V[i3 + 1] *= -0.3; } }
+      if (this.fl[i] === 1 && P[i3 + 1] < this.fy[i] + 0.25 && V[i3 + 1] < 0) {   // chorro de CO2 que toca el suelo: se abre y se esparce a ras de suelo
+        const sp = Math.min(9, Math.abs(V[i3 + 1]) * 0.55 + 1.5 + Math.random() * 2.5), hx = V[i3], hz = V[i3 + 2], hl = Math.hypot(hx, hz);
+        let ax = Math.random() - 0.5, az = Math.random() - 0.5; if (hl > 0.3) { ax = ax * 0.6 + hx / hl; az = az * 0.6 + hz / hl; } const al = Math.hypot(ax, az) || 1;
+        V[i3] = ax / al * sp; V[i3 + 2] = az / al * sp; V[i3 + 1] = 0; P[i3 + 1] = this.fy[i] + 0.12 + Math.random() * 0.25;
+        this.g[i] = 0.15; this.dr[i] = 0.45; this.gr[i] = 1.1 + Math.random() * 0.6; this.fl[i] = 2;
+        const extra = 3 + Math.random() * 3; this.life[i] += extra; this.L[i] = Math.max(this.L[i], this.life[i] + 0.3); this.a0[i] *= 0.6;
+      }
+      if (this.fl[i] === 2) { if (P[i3 + 1] < this.fy[i] + 0.08) { P[i3 + 1] = this.fy[i] + 0.08; V[i3 + 1] = Math.abs(V[i3 + 1]) * 0.1; } }
+      else if (P[i3 + 1] < 0.05 && V[i3 + 1] < 0) { if (k === 'confetti') { P[i3 + 1] = 0.03; V[i3] = V[i3 + 1] = V[i3 + 2] = 0; this.spin[i] = 0; } else { P[i3 + 1] = 0.05; V[i3 + 1] *= -0.3; } }
       this.sz[i] += this.gr[i] * dt; this.r[i] += this.spin[i] * dt;
       const f = this.life[i] / this.L[i];
       this.a[i] = this.a0[i] * (k === 'smoke' ? Math.min(1, f * 2.5) * Math.min(1, (1 - f) * 6) : k === 'confetti' ? Math.min(1, f * 4) : f);
@@ -82183,7 +82192,7 @@ class Pool {
   copy(s, d) {
     const s3 = s * 3, d3 = d * 3;
     for (let k = 0; k < 3; k++) { this.p[d3 + k] = this.p[s3 + k]; this.v[d3 + k] = this.v[s3 + k]; this.c[d3 + k] = this.c[s3 + k]; }
-    this.sz[d] = this.sz[s]; this.a[d] = this.a[s]; this.r[d] = this.r[s]; this.life[d] = this.life[s]; this.L[d] = this.L[s]; this.g[d] = this.g[s]; this.dr[d] = this.dr[s]; this.gr[d] = this.gr[s]; this.a0[d] = this.a0[s]; this.spin[d] = this.spin[s];
+    this.sz[d] = this.sz[s]; this.a[d] = this.a[s]; this.r[d] = this.r[s]; this.life[d] = this.life[s]; this.L[d] = this.L[s]; this.g[d] = this.g[s]; this.dr[d] = this.dr[s]; this.gr[d] = this.gr[s]; this.a0[d] = this.a0[s]; this.spin[d] = this.spin[s]; this.fy[d] = this.fy[s]; this.fl[d] = this.fl[s];
   }
   clear() { this.n = 0; this.points.geometry.setDrawRange(0, 0); }
 }
@@ -82238,7 +82247,9 @@ const Emit = {
   },
   n2(x, y, z, dir) {
     const c = _c.setRGB(0.92, 0.95, 1);
-    for (let i = 0; i < 14; i++) { const s = 10 + Math.random() * 8; FX.smoke.emit(x, y, z, dir.x * s + (Math.random() - 0.5) * 2.5, dir.y * s + (Math.random() - 0.5) * 1.5, dir.z * s + (Math.random() - 0.5) * 2.5, c, 2.2 + Math.random() * 1.5, 0.35 + Math.random() * 0.3, 2.5, 1.6, 1.5, 0.45); }
+    const fy = typeof Club !== 'undefined' && Club.groundAt ? Club.groundAt(x + dir.x * 2, z + dir.z * 2) : 0;
+    for (let i = 0; i < 16; i++) { const s = 11 + Math.random() * 8, j = FX.smoke.emit(x, y, z, dir.x * s + (Math.random() - 0.5) * 2.5, dir.y * s + (Math.random() - 0.5) * 1.5, dir.z * s + (Math.random() - 0.5) * 2.5, c, 2.6 + Math.random() * 1.2, 0.35 + Math.random() * 0.3, 4, 0.9, 1.3, 0.45);
+      if (j >= 0) { FX.smoke.fy[j] = fy; FX.smoke.fl[j] = 1; } }
   },
   flame(x, y, z, h, scale) {
     for (let i = 0; i < 11; i++) {
