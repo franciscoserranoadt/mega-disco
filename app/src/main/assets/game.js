@@ -82420,7 +82420,7 @@ void animate(vec3 p, vec3 n){
 const People = {
   max: 0, n: 0,
   init(scene) {
-    this.max = [260, 650, 1200, 1800][QN()];
+    this.max = [450, 1400, 2600, 3800][QN()];
     const geo = this.buildGeo();
     const n = this.max; this.sc = new Float32Array(n);
     this.aShirt = new Float32Array(n * 3); this.aPants = new Float32Array(n * 3); this.aSkin = new Float32Array(n * 3); this.aHair = new Float32Array(n * 3); this.aMisc = new Float32Array(n * 4);
@@ -85225,7 +85225,7 @@ const AREA_PARAMS = [
   { k: 'wall', n: 'Paredes', t: 'sel', o: WALLS, show: a => a.type === 'interior' },
   { k: 'fence', n: 'Cerramiento', t: 'sel', o: FENCES, show: a => a.type === 'exterior' },
   { k: 'h', n: 'Altura del techo', t: 'range', min: 3, max: 24, step: 0.5, show: a => a.type === 'interior' },
-  { k: 'aforo', n: 'Público (% de aforo)', t: 'range', min: 0, max: 100, step: 5 },
+  { k: 'aforo', n: 'Público (% de aforo · más de 100 = lleno hasta la bandera)', t: 'range', min: 0, max: 200, step: 5 },
   { k: 'haze', n: 'Humo ambiente', t: 'range', min: 0, max: 2, step: 0.1 },
   { k: 'trim', n: 'LED en paredes', t: 'sel', o: [['si', 'Sí'], ['no', 'No']], show: a => a.type === 'interior' }
 ];
@@ -85727,10 +85727,10 @@ const Club = {
     const budget = Math.round((People.max - People.n) * clamp(Settings.crowd, 0.2, 1));
     const occ = this.occupancy();
     const want = []; let total = 0;
-    for (const a of this.data.areas) { const n = Math.round(a.w * a.d * 0.9 * (a.aforo / 100)); want.push(n); total += n; }
+    for (const a of this.data.areas) { const n = Math.round(a.w * a.d * 1.4 * (a.aforo / 100)); want.push(n); total += n; }
     // demanda de público de pistas hundidas, entreplantas y gradas (se reparte antes que el suelo, para que nunca se queden vacías)
     let itemWant = 0;
-    for (const [, o] of this.items) { const cr = o.R.crowd; if (!cr) continue; const a = this.areaById(o.areaId), af = a ? a.aforo / 100 : 0.6; for (const c of cr) itemWant += (c.sample ? c.area : (c.x1 - c.x0) * (c.z1 - c.z0)) * 0.9 * c.k * Math.max(0.3, af); }
+    for (const [, o] of this.items) { const cr = o.R.crowd; if (!cr) continue; const a = this.areaById(o.areaId), af = a ? a.aforo / 100 : 0.6; for (const c of cr) itemWant += (c.sample ? c.area : (c.x1 - c.x0) * (c.z1 - c.z0)) * 1.4 * c.k * Math.max(0.3, af); }
     const scale = total + itemWant > budget ? budget / Math.max(1, total + itemWant) : 1, iscale = Math.min(1, scale * 1.15);
     // público en entreplantas, gradas y tarimas
     const occ2 = this.occupancy();
@@ -85739,7 +85739,7 @@ const Club = {
       const a = this.areaById(o.areaId), r = rng(o.it.id * 31 + 7), pool = movePool(a ? a.style : this.data.ext.style), af = a ? a.aforo / 100 : 0.6;
       for (const c of cr) {
         if (c.sample) {
-          const n = Math.floor(c.area * 0.9 * c.k * Math.max(0.3, af) * iscale);
+          const n = Math.floor(c.area * 1.4 * c.k * Math.max(0.3, af) * iscale);
           for (let k = 0; k < n; k++) {
             const s = c.sample(r); if (!s) continue;
             _v.set(s[0], s[1], s[2]).applyMatrix4(o.R.g.matrixWorld);
@@ -85751,7 +85751,7 @@ const Club = {
           }
           continue;
         }
-        const n = Math.floor((c.x1 - c.x0) * (c.z1 - c.z0) * 0.9 * c.k * Math.max(0.3, af) * iscale);
+        const n = Math.floor((c.x1 - c.x0) * (c.z1 - c.z0) * 1.4 * c.k * Math.max(0.3, af) * iscale);
         for (let k = 0; k < n; k++) {
           _v.set(c.x0 + r() * (c.x1 - c.x0), c.y, c.z0 + r() * (c.z1 - c.z0)).applyMatrix4(o.R.g.matrixWorld);
           if (occ2(_v.x, _v.z, _v.y, o.it)) continue;
@@ -86359,7 +86359,7 @@ const UI = {
   inspectArea(a) {
     let tmr = 0, pushed = false; const prev = JSON.parse(JSON.stringify(a));
     this.openInsp(a.name, a.type === 'interior' ? '🏛️' : '🌴', (bd) => {
-      el('p', null, `${a.w} × ${a.d} m · ${a.w * a.d} m² · aforo máx. ${Math.round(a.w * a.d * 1.2)}`, bd).style.cssText = 'color:var(--mu);margin:0 0 4px;font-size:12px';
+      el('p', null, `${a.w} × ${a.d} m · ${a.w * a.d} m² · aforo máx. ${Math.round(a.w * a.d * 2.8)}`, bd).style.cssText = 'color:var(--mu);margin:0 0 4px;font-size:12px';
       this.form(el('div', null, null, bd), a, AREA_PARAMS, (k) => {
         if (!pushed) { pushed = true; const cur = Object.assign({}, a); Object.assign(a, prev); App.pushUndo(); Object.assign(a, cur); }
         if (['style', 'pal', 'haze'].includes(k)) { if (k === 'style') this.toast('🎵 ' + STYLES[a.style].name); return; }
@@ -87006,7 +87006,7 @@ const Agents = {
     for (const [, o] of Club.items) { const rl = o.R.g.userData.rails; if (!rl) continue; o.R.g.updateMatrixWorld(true); const W = o.R.g.matrixWorld;
       for (const s of rl) { const a = new V3(s[0], s[1], s[2]).applyMatrix4(W), b = new V3(s[3], s[4], s[5]).applyMatrix4(W);
         this.rails.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y), x0: Math.min(a.x, b.x) - 0.4, x1: Math.max(a.x, b.x) + 0.4, z0: Math.min(a.z, b.z) - 0.4, z1: Math.max(a.z, b.z) + 0.4 }); } }
-    const cap = [70, 150, 260, 380][QN()];
+    const cap = [90, 200, 340, 480][QN()];
     const ground = People.crowd.filter(c => !c.up && !c.cust);
     const M = Math.min(cap, Math.round(ground.length * 0.45));
     for (const c of People.crowd) if (c.cust) this.list.push({ i: c.i, x: c.x, y: 0, level: -1, z: c.z, yaw: c.yaw, areaId: c.areaId, pool: c.pool, state: 'stay', t: 4 + Math.random() * 40, path: [], speed: 1.0 + Math.random() * 0.4, stuck: 0, goal: { kind: 'poi' } });

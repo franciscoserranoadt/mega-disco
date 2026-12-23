@@ -54,7 +54,7 @@ const Agents = {
     for (const [, o] of Club.items) { const rl = o.R.g.userData.rails; if (!rl) continue; o.R.g.updateMatrixWorld(true); const W = o.R.g.matrixWorld;
       for (const s of rl) { const a = new V3(s[0], s[1], s[2]).applyMatrix4(W), b = new V3(s[3], s[4], s[5]).applyMatrix4(W);
         this.rails.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y), x0: Math.min(a.x, b.x) - 0.4, x1: Math.max(a.x, b.x) + 0.4, z0: Math.min(a.z, b.z) - 0.4, z1: Math.max(a.z, b.z) + 0.4 }); } }
-    const cap = [70, 150, 260, 380][QN()];
+    const cap = [90, 200, 340, 480][QN()];
     const ground = People.crowd.filter(c => !c.up && !c.cust);
     const M = Math.min(cap, Math.round(ground.length * 0.45));
     for (const c of People.crowd) if (c.cust) this.list.push({ i: c.i, x: c.x, y: 0, level: -1, z: c.z, yaw: c.yaw, areaId: c.areaId, pool: c.pool, state: 'stay', t: 4 + Math.random() * 40, path: [], speed: 1.0 + Math.random() * 0.4, stuck: 0, goal: { kind: 'poi' } });

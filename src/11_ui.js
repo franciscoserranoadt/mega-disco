@@ -398,7 +398,7 @@ const UI = {
   inspectArea(a) {
     let tmr = 0, pushed = false; const prev = JSON.parse(JSON.stringify(a));
     this.openInsp(a.name, a.type === 'interior' ? '🏛️' : '🌴', (bd) => {
-      el('p', null, `${a.w} × ${a.d} m · ${a.w * a.d} m² · aforo máx. ${Math.round(a.w * a.d * 1.2)}`, bd).style.cssText = 'color:var(--mu);margin:0 0 4px;font-size:12px';
+      el('p', null, `${a.w} × ${a.d} m · ${a.w * a.d} m² · aforo máx. ${Math.round(a.w * a.d * 2.8)}`, bd).style.cssText = 'color:var(--mu);margin:0 0 4px;font-size:12px';
       this.form(el('div', null, null, bd), a, AREA_PARAMS, (k) => {
         if (!pushed) { pushed = true; const cur = Object.assign({}, a); Object.assign(a, prev); App.pushUndo(); Object.assign(a, cur); }
         if (['style', 'pal', 'haze'].includes(k)) { if (k === 'style') this.toast('🎵 ' + STYLES[a.style].name); return; }

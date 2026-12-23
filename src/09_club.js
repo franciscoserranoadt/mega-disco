@@ -11,7 +11,7 @@ const AREA_PARAMS = [
   { k: 'wall', n: 'Paredes', t: 'sel', o: WALLS, show: a => a.type === 'interior' },
   { k: 'fence', n: 'Cerramiento', t: 'sel', o: FENCES, show: a => a.type === 'exterior' },
   { k: 'h', n: 'Altura del techo', t: 'range', min: 3, max: 24, step: 0.5, show: a => a.type === 'interior' },
-  { k: 'aforo', n: 'Público (% de aforo)', t: 'range', min: 0, max: 100, step: 5 },
+  { k: 'aforo', n: 'Público (% de aforo · más de 100 = lleno hasta la bandera)', t: 'range', min: 0, max: 200, step: 5 },
   { k: 'haze', n: 'Humo ambiente', t: 'range', min: 0, max: 2, step: 0.1 },
   { k: 'trim', n: 'LED en paredes', t: 'sel', o: [['si', 'Sí'], ['no', 'No']], show: a => a.type === 'interior' }
 ];
@@ -513,10 +513,10 @@ const Club = {
     const budget = Math.round((People.max - People.n) * clamp(Settings.crowd, 0.2, 1));
     const occ = this.occupancy();
     const want = []; let total = 0;
-    for (const a of this.data.areas) { const n = Math.round(a.w * a.d * 0.9 * (a.aforo / 100)); want.push(n); total += n; }
+    for (const a of this.data.areas) { const n = Math.round(a.w * a.d * 1.4 * (a.aforo / 100)); want.push(n); total += n; }
     // demanda de público de pistas hundidas, entreplantas y gradas (se reparte antes que el suelo, para que nunca se queden vacías)
     let itemWant = 0;
-    for (const [, o] of this.items) { const cr = o.R.crowd; if (!cr) continue; const a = this.areaById(o.areaId), af = a ? a.aforo / 100 : 0.6; for (const c of cr) itemWant += (c.sample ? c.area : (c.x1 - c.x0) * (c.z1 - c.z0)) * 0.9 * c.k * Math.max(0.3, af); }
+    for (const [, o] of this.items) { const cr = o.R.crowd; if (!cr) continue; const a = this.areaById(o.areaId), af = a ? a.aforo / 100 : 0.6; for (const c of cr) itemWant += (c.sample ? c.area : (c.x1 - c.x0) * (c.z1 - c.z0)) * 1.4 * c.k * Math.max(0.3, af); }
     const scale = total + itemWant > budget ? budget / Math.max(1, total + itemWant) : 1, iscale = Math.min(1, scale * 1.15);
     // público en entreplantas, gradas y tarimas
     const occ2 = this.occupancy();
@@ -525,7 +525,7 @@ const Club = {
       const a = this.areaById(o.areaId), r = rng(o.it.id * 31 + 7), pool = movePool(a ? a.style : this.data.ext.style), af = a ? a.aforo / 100 : 0.6;
       for (const c of cr) {
         if (c.sample) {
-          const n = Math.floor(c.area * 0.9 * c.k * Math.max(0.3, af) * iscale);
+          const n = Math.floor(c.area * 1.4 * c.k * Math.max(0.3, af) * iscale);
           for (let k = 0; k < n; k++) {
             const s = c.sample(r); if (!s) continue;
             _v.set(s[0], s[1], s[2]).applyMatrix4(o.R.g.matrixWorld);
@@ -537,7 +537,7 @@ const Club = {
           }
           continue;
         }
-        const n = Math.floor((c.x1 - c.x0) * (c.z1 - c.z0) * 0.9 * c.k * Math.max(0.3, af) * iscale);
+        const n = Math.floor((c.x1 - c.x0) * (c.z1 - c.z0) * 1.4 * c.k * Math.max(0.3, af) * iscale);
         for (let k = 0; k < n; k++) {
           _v.set(c.x0 + r() * (c.x1 - c.x0), c.y, c.z0 + r() * (c.z1 - c.z0)).applyMatrix4(o.R.g.matrixWorld);
           if (occ2(_v.x, _v.z, _v.y, o.it)) continue;
