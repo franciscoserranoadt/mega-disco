@@ -270,3 +270,71 @@ for (const id of ['stage_s', 'stage_l', 'stage_mega']) {
     return R;
   };
 }
+
+/* ---------- Iluminación configurable del megaescenario: cualquier tipo de aparato en cada barra y columna ---------- */
+const RIG_TYPES = [['ninguna', 'Nada'], ['beam', 'Cabezas beam'], ['beam4', 'Barras de 4 beams'], ['spot', 'Cabezas spot'], ['wash', 'Cabezas wash'], ['estrobo', 'Estrobos'], ['ledbar', 'Barra LED pixel corrida'], ['mix', 'Mezcla beam + wash']];
+const RIG_SETS = [
+  ['top', '⬆ Barra superior delantera', 'beam'], ['mid', '➖ Barra media delantera', 'wash'], ['back', '⬆ Barra superior trasera', 'ninguna'],
+  ['side', '↔ Barras laterales de arriba', 'ninguna'], ['colf', '▮ Columnas delanteras', 'ninguna'], ['colb', '▮ Columnas traseras', 'ninguna'], ['extra', '➕ Barras extra delante (entre media y arriba)', 'ninguna']
+];
+const P_STAGE_RIG = [];
+for (const [k, n, d] of RIG_SETS) {
+  P_STAGE_RIG.push({ k: 'r' + k, n: '🎛 ' + n + ': aparatos', t: 'sel', o: RIG_TYPES, d });
+  P_STAGE_RIG.push({ k: 'n' + k, n: '🎛 ' + n + ': cantidad (0 = automática)', t: 'range', min: 0, max: k.startsWith('col') ? 12 : 40, step: 1, d: 0, show: p => (p['r' + k] || d) !== 'ninguna' });
+}
+P_STAGE_RIG.push({ k: 'nextra', n: '🎛 Número de barras extra', t: 'range', min: 1, max: 4, step: 1, d: 2, show: p => (p.rextra || 'ninguna') !== 'ninguna' });
+P_STAGE_RIG.splice(P_STAGE_RIG.findIndex(p => p.k === 'nextra' && p.t === 'range' && p.max === 40), 1);   // la cantidad de barras extra va aparte
+P_STAGE_RIG.push({ k: 'qextra', n: '🎛 Barras extra: aparatos por barra (0 = automática)', t: 'range', min: 0, max: 40, step: 1, d: 0, show: p => (p.rextra || 'ninguna') !== 'ninguna' });
+
+// monta los aparatos de un tramo a → b. vert: el tramo es una columna (miran al frente)
+function rigBuild(g, type, n, a, b, vert, list) {
+  if (type === 'ninguna' || n <= 0) return;
+  const L = a.distanceTo(b), dir = new V3().subVectors(b, a).normalize();
+  const strip = type === 'ledbar';
+  if (strip) {   // barra LED a lo largo de todo el tramo
+    const mat = new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color() }, c2: { value: new THREE.Color() }, b: { value: 0 }, k: { value: 1 }, n: { value: L * 10 } }, vertexShader: SCREEN_VERT, fragmentShader: `uniform vec3 c, c2; uniform float b, k, n; varying vec2 vUv; void main(){ float px = floor(vUv.x*n); float on = step(fract(px/12.0 - b*0.5), 0.45) + 0.12; gl_FragColor = vec4(mix(c, c2, step(0.5, fract(px/24.0 - b*0.25)))*on*k, 1.0); }`, fog: false });
+    const m = mesh(new THREE.BoxGeometry(L, 0.12, 0.12), mat, g, (a.x + b.x) / 2, (a.y + b.y) / 2 - (vert ? 0 : 0.32), (a.z + b.z) / 2 + (vert ? 0.32 : 0.0), false);
+    m.lookAt(m.position.clone().add(new V3(dir.z, 0, -dir.x).lengthSq() > 0.01 ? new V3(-dir.z, 0, dir.x) : new V3(0, 0, 1))); if (vert) { m.rotation.set(0, 0, Math.PI / 2); }
+    list.push({ kind: 'strip', mat }); return;
+  }
+  for (let i = 0; i < n; i++) {
+    const u = n === 1 ? 0.5 : (i + 0.5) / n, p = a.clone().lerp(b, u);
+    const holder = new THREE.Group(); holder.position.copy(p); g.add(holder);
+    if (vert) { holder.position.z += 0.35; holder.rotation.x = -Math.PI / 2; } else holder.position.y -= 0.3;
+    const t = type === 'mix' ? (i % 2 ? 'wash' : 'beam') : type;
+    if (t === 'estrobo') { const m = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }); mesh(new THREE.BoxGeometry(0.55, 0.12, 0.22), M.dark, holder, 0, 0.05, 0); mesh(new THREE.PlaneGeometry(0.5, 0.18).rotateX(-Math.PI / 2 * (vert ? 0 : 1)), m, holder, 0, -0.02, 0, false); list.push({ kind: 'strobe', mat: m }); continue; }
+    if (t === 'beam4') {   // barra con 4 cabezas
+      const along = vert ? 'y' : 'x', bar = new GB(); bx(bar, 0, 0.12, 0, vert ? 0.2 : 2.1, 0.14, vert ? 2.1 : 0.2); mesh(bar.build(), M.black, holder);
+      for (let j = 0; j < 4; j++) { const off = (j - 1.5) * 0.52; const h = new Head(holder, vert ? 0 : off, 0, vert ? off : 0, { spread: 0.018, soft: 1.3, hang: false }); list.push({ kind: 'head', h, k: 1.25 }); }
+      continue;
+    }
+    const sp = { beam: 0.02, spot: 0.055, wash: 0.18 }[t];
+    list.push({ kind: 'head', h: new Head(holder, 0, 0, 0, { spread: sp, soft: t === 'wash' ? 2.4 : 1.3, wash: t === 'wash' }), k: t === 'wash' ? 0.9 : 1.3 });
+  }
+}
+function rigAuto(k, W, Hc) { return { top: Math.round(W / 2.6), mid: Math.round(W / 4.4), back: Math.round(W / 3.5), side: 4, colf: Math.max(2, Math.round(Hc / 2.2)), colb: Math.max(2, Math.round(Hc / 2.2)), extra: Math.round(W / 3.2) }[k]; }
+function stageRig(g, it, W, D, H, TH, zb, zf, X) {
+  const list = [], P = it.p, n = (k, max) => Math.min(max, P['n' + k] || rigAuto(k, W, TH - H));
+  const ty = k => P['r' + k] || RIG_SETS.find(r => r[0] === k)[2];
+  const factor = t => t === 'beam4' ? 0.45 : 1;   // las barras de 4 ocupan más
+  const yMid = H + (TH - H) * 0.62;
+  rigBuild(g, ty('top'), Math.round(n('top', 40) * factor(ty('top'))), new V3(-X + 1.5, TH, zf), new V3(X - 1.5, TH, zf), false, list);
+  rigBuild(g, ty('mid'), Math.round(n('mid', 40) * factor(ty('mid'))), new V3(-X + 2.5, yMid, zf), new V3(X - 2.5, yMid, zf), false, list);
+  rigBuild(g, ty('back'), Math.round(n('back', 40) * factor(ty('back'))), new V3(-X + 1.5, TH, zb), new V3(X - 1.5, TH, zb), false, list);
+  for (const x of [-X, X]) rigBuild(g, ty('side'), Math.round(n('side', 20) * factor(ty('side'))), new V3(x, TH, zb + 1), new V3(x, TH, zf - 1), false, list);
+  for (const x of [-X, X]) rigBuild(g, ty('colf'), Math.round(n('colf', 12) * factor(ty('colf'))), new V3(x, H + 1, zf), new V3(x, TH - 1, zf), true, list);
+  for (const x of [-X, X]) rigBuild(g, ty('colb'), Math.round(n('colb', 12) * factor(ty('colb'))), new V3(x, H + 1, zb), new V3(x, TH - 1, zb), true, list);
+  if (ty('extra') !== 'ninguna') { const nb = P.nextra || 2; for (let j = 1; j <= nb; j++) { const y = yMid + (TH - yMid) * j / (nb + 1); trussMesh(g, [new V3(-X, y, zf), new V3(X, y, zf)], 0.35); rigBuild(g, ty('extra'), Math.round((P.qextra || rigAuto('extra', W)) * factor(ty('extra'))), new V3(-X + 2, y, zf), new V3(X - 2, y, zf), false, list); } }
+  return list;
+}
+function stageRigUpdate(list, lp, S) {
+  const heads = list.filter(f => f.kind === 'head'), n = heads.length;
+  let i = 0, si = 0;
+  for (const f of list) {
+    if (f.kind === 'head') { headMove(lp, S, i, n, _dir); f.h.aim(_dir[0], _dir[1]); fixtureColor(lp, S, i, _col); f.h.render(_col, fxInten(lp, S, i) * f.k, S); i++; }
+    else if (f.kind === 'strobe') { const on = S.party && (S.sec === 'drop' || (S.sec === 'build' && S.secI >= 6)) ? (fract(S.beat * 4 + si * 0.13) < 0.25 ? 3 : 0.02) : 0.02; f.mat.color.setScalar(on * S.master * (lp.p.dim != null ? lp.p.dim : 1)); si++; }
+    else if (f.kind === 'strip') { fixtureColor(lp, S, 0, _col); fixtureColor(lp, S, 1, _col2); f.mat.uniforms.c.value.copy(_col); f.mat.uniforms.c2.value.copy(_col2); f.mat.uniforms.b.value = S.beat * (lp.p.vel || 1); f.mat.uniforms.k.value = 1.2 * S.master * (lp.p.dim != null ? lp.p.dim : 1); }
+  }
+}
+
+if (ITEMS.stage_mega && !ITEMS.stage_mega.params.some(p => p.k === 'rtop')) ITEMS.stage_mega.params.push(...P_STAGE_RIG);

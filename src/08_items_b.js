@@ -81,9 +81,7 @@ def('stage_mega', {
     trussMesh(g, [new V3(-X, H, zf), new V3(-X, TH, zf), new V3(X, TH, zf), new V3(X, H, zf)], 0.5);
     trussMesh(g, [new V3(-X, TH, zb), new V3(-X, TH, zf)], 0.5); trussMesh(g, [new V3(X, TH, zb), new V3(X, TH, zf)], 0.5);
     trussMesh(g, [new V3(-X, H + (TH - H) * 0.62, zf), new V3(X, H + (TH - H) * 0.62, zf)], 0.4);
-    const heads = [], nb = Math.max(6, Math.round(W / 2.6)), nw = Math.max(4, Math.round(W / 4.4));
-    for (let i = 0; i < nb; i++) heads.push(new Head(g, -(W - 4) / 2 + i * (W - 4) / (nb - 1), TH - 0.3, zf, { spread: 0.02, soft: 1.3 }));
-    for (let i = 0; i < nw; i++) heads.push(new Head(g, -(W - 6) / 2 + i * (W - 6) / (nw - 1), H + (TH - H) * 0.62 - 0.25, zf, { spread: 0.18, soft: 2.4, wash: true }));
+    const rigL = stageRig(g, it, W, D, H, TH, zb, zf, X);   // aparatos en barras y columnas (configurable)
     let lp = null; const lz = stageLaserProxy(it);
     const lasers = [-(W / 2 - 4), W / 2 - 4].map(x => { const L = laserItem(lz, { interior: false, ceil: 30 }, { floor: true, n: 16 }); L.g.position.set(x, H, D / 2 - 0.6); g.add(L.g); return L; });
     const fx = [];
@@ -94,14 +92,14 @@ def('stage_mega', {
       update(S, dt) {
         stripUpd(s, it, S); djF.update(S, it); s1.update(S, it); s2.update(S, it); s3.update(S, it);
         lp = stageLightProxy(it, lp); stageLaserProxy(it, lz);
-        heads.forEach((h, i) => { const n = i < nb ? nb : nw; headMove(lp, S, i < nb ? i : i - nb, n, _dir); h.aim(_dir[0], _dir[1]); fixtureColor(lp, S, i, _col); h.render(_col, fxInten(lp, S, i) * (i < nb ? 1.3 : 0.9), S); });
+        stageRigUpdate(rigL, lp, S);
         lasers.forEach(L => L.update(S));
         g.updateWorldMatrix(true, false);
         const c2m = it.p.sco2 || 'drop', fim = it.p.sfire || 'drop';
         if (c2m !== 'off' && (S.manual.co2 || it._test > 0 || (c2m === 'drop' && S.party && (S.ev.drop || (S.sec === 'drop' && S.ev.bar && S.secI % 8 === 4))))) { fx.filter(f => f.k === 'co2').forEach((f, k) => { o.set(f.x, H, D / 2 - 0.4).applyMatrix4(g.matrixWorld); Emit.co2(o.x, o.y, o.z, _up); if (!k) Sound.co2(); }); }
         if (fim !== 'off' && (S.manual.flame || (it._test > 0 && it._test--) || (fim === 'drop' && S.party && (S.ev.drop || (S.sec === 'drop' && S.ev.beat && Math.floor(S.beat) % 4 === 0 && S.secI < 8))))) { fx.filter(f => f.k === 'flame').forEach((f, k) => { f.t = 0.6; if (!k) Sound.flame(); }); }
         for (const f of fx) if (f.t > 0) { f.t -= dt; o.set(f.x, H, D / 2 - 0.4).applyMatrix4(g.matrixWorld); Emit.flame(o.x, o.y, o.z, 6, 1.3); S.fire = Math.max(S.fire, 1); }
-      }, dispose() { heads.forEach(h => h.dispose()); lasers.forEach(L => L.dispose()); [djF, s1, s2, s3].forEach(x => x.dispose()); }
+      }, dispose() { rigL.forEach(f => { if (f.h) f.h.dispose(); if (f.mat) f.mat.dispose(); }); lasers.forEach(L => L.dispose()); [djF, s1, s2, s3].forEach(x => x.dispose()); }
     };
   }
 });
