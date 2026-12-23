@@ -85480,7 +85480,15 @@ const Saves = {
     return meta;
   },
   load(slot) { return Store.get('slot_' + slot, null); },
-  remove(slot) { const L = this.list().filter(s => s.id !== slot); Store.set('slots', L); Store.set('slot_' + slot, null); },
+  // borrar = mandar a la papelera (se puede recuperar durante 30 días)
+  remove(slot) {
+    const L0 = this.list(), meta = L0.find(s => s.id === slot), data = Store.get('slot_' + slot, null);
+    if (meta && data) { const T = this.trash(); T.unshift(Object.assign({}, meta, { del: Date.now() })); Store.set('trash_' + slot, data); while (T.length > 15) { const o = T.pop(); Store.set('trash_' + o.id, null); } Store.set('trash', T); }
+    Store.set('slots', L0.filter(s => s.id !== slot)); Store.set('slot_' + slot, null);
+  },
+  trash() { const T = Store.get('trash', []), now = Date.now(), keep = T.filter(t => now - t.del < 30 * 864e5); if (keep.length !== T.length) { for (const t of T) if (!keep.includes(t)) Store.set('trash_' + t.id, null); Store.set('trash', keep); } return keep; },
+  restore(slot) { const T = this.trash(), t = T.find(x => x.id === slot), d = Store.get('trash_' + slot, null); if (!t || !d) return false; Store.set('slot_' + slot, d); const L = this.list(); const m = Object.assign({}, t); delete m.del; L.unshift(m); Store.set('slots', L); Store.set('trash', T.filter(x => x.id !== slot)); Store.set('trash_' + slot, null); return true; },
+  purge(slot) { Store.set('trash', this.trash().filter(x => x.id !== slot)); Store.set('trash_' + slot, null); },
   newSlot() { return 's' + Date.now().toString(36); }
 };
 
@@ -85760,11 +85768,29 @@ const UI = {
         const bs = c.querySelector('.bs');
         this.btn(bs, '▶ Jugar', () => { m.close(); App.loadSlot(s.id); }, 'sm on');
         this.btn(bs, '⧉', () => { const d = Saves.load(s.id); if (d) { d.name = d.name + ' (copia)'; const id = Saves.newSlot(); Store.set('slot_' + id, d); const L2 = Saves.list(); L2.unshift(Object.assign({}, s, { id, name: d.name, date: Date.now() })); Store.set('slots', L2); draw(); } }, 'sm');
-        this.btn(bs, '🗑', () => this.confirm('Borrar partida', `¿Seguro que quieres borrar «${esc(s.name)}»? No se puede deshacer.`, 'Borrar', () => { Saves.remove(s.id); draw(); if (!App.playing) this.showMenu(); }, true), 'sm red');
+        this.btn(bs, '🗑', () => this.confirm('Borrar partida', `¿Borrar «${esc(s.name)}»? Irá a la papelera y podrás recuperarla durante 30 días.`, 'Borrar', () => { Saves.remove(s.id); draw(); if (!App.playing) this.showMenu(); }, true), 'sm red');
       }
     };
     draw();
-    const a = m.d.querySelector('.acts'); this.btn(a, 'Cerrar', () => m.close());
+    const a = m.d.querySelector('.acts');
+    this.btn(a, '♻️ Papelera (' + Saves.trash().length + ')', () => { m.close(); this.trashMenu(); });
+    this.btn(a, 'Cerrar', () => m.close());
+  },
+  trashMenu() {
+    const m = this.modal('<h2>♻️ Papelera</h2><p style="opacity:.75;margin:0 0 8px">Las partidas borradas se guardan aquí 30 días.</p><div class="slots"></div><div class="acts"></div>');
+    const g = m.d.querySelector('.slots');
+    const draw = () => {
+      g.innerHTML = ''; const T = Saves.trash();
+      if (!T.length) el('p', null, 'La papelera está vacía.', g);
+      for (const s of T) {
+        const c = el('div', 'slot', (s.thumb ? `<img src="${s.thumb}">` : '<div class="ph">🪩</div>') + `<div class="in"><div class="nm">${esc(s.name)}</div><div class="mt">Borrada el ${new Date(s.del).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}</div><div class="bs"></div></div>`, g);
+        const bs = c.querySelector('.bs');
+        this.btn(bs, '↩ Recuperar', () => { if (Saves.restore(s.id)) this.toast('Partida «' + s.name + '» recuperada'); draw(); }, 'sm on');
+        this.btn(bs, '✕', () => this.confirm('Borrar para siempre', `¿Borrar definitivamente «${esc(s.name)}»?`, 'Borrar', () => { Saves.purge(s.id); draw(); }, true), 'sm red');
+      }
+    };
+    draw();
+    const a = m.d.querySelector('.acts'); this.btn(a, '📂 Partidas', () => { m.close(); this.loadMenu(); }); this.btn(a, 'Cerrar', () => m.close());
   },
   settings() {
     const m = this.modal('<h2>⚙️ Ajustes</h2><div class="bd"></div><div class="acts"></div>');

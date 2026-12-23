@@ -637,6 +637,14 @@ const Saves = {
     return meta;
   },
   load(slot) { return Store.get('slot_' + slot, null); },
-  remove(slot) { const L = this.list().filter(s => s.id !== slot); Store.set('slots', L); Store.set('slot_' + slot, null); },
+  // borrar = mandar a la papelera (se puede recuperar durante 30 días)
+  remove(slot) {
+    const L0 = this.list(), meta = L0.find(s => s.id === slot), data = Store.get('slot_' + slot, null);
+    if (meta && data) { const T = this.trash(); T.unshift(Object.assign({}, meta, { del: Date.now() })); Store.set('trash_' + slot, data); while (T.length > 15) { const o = T.pop(); Store.set('trash_' + o.id, null); } Store.set('trash', T); }
+    Store.set('slots', L0.filter(s => s.id !== slot)); Store.set('slot_' + slot, null);
+  },
+  trash() { const T = Store.get('trash', []), now = Date.now(), keep = T.filter(t => now - t.del < 30 * 864e5); if (keep.length !== T.length) { for (const t of T) if (!keep.includes(t)) Store.set('trash_' + t.id, null); Store.set('trash', keep); } return keep; },
+  restore(slot) { const T = this.trash(), t = T.find(x => x.id === slot), d = Store.get('trash_' + slot, null); if (!t || !d) return false; Store.set('slot_' + slot, d); const L = this.list(); const m = Object.assign({}, t); delete m.del; L.unshift(m); Store.set('slots', L); Store.set('trash', T.filter(x => x.id !== slot)); Store.set('trash_' + slot, null); return true; },
+  purge(slot) { Store.set('trash', this.trash().filter(x => x.id !== slot)); Store.set('trash_' + slot, null); },
   newSlot() { return 's' + Date.now().toString(36); }
 };
