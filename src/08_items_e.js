@@ -239,7 +239,7 @@ function buildTheme(g, tema, W, H, D, it) {
 
 // decorado temático suelto (para poner detrás de cualquier escenario o en el exterior)
 def('tematica', {
-  cat: 'escenario', name: 'Decorado temático (festival)', icon: '🏰', w: 20, d: 6,
+  cat: 'escenario', name: 'Decorado temático (festival)', icon: '🏰', w: 20, d: 6, block: true,
   desc: 'Escenografía gigante tipo festival: castillo, bosque mágico, templo maya, nave del futuro, océano, dragón, libro de cuentos, ciudad neón, volcán o reino de hielo. Ponlo detrás de un escenario. Sus luces van con la música y en el drop lanza fuego, chispas o humo.',
   params: [{ k: 'tema', n: 'Temática', t: 'sel', o: TEMAS.slice(1), d: 'castillo' },
     { k: 'ancho', n: 'Ancho (m)', t: 'range', min: 8, max: 80, step: 1, d: 24 },
@@ -266,6 +266,7 @@ for (const id of ['stage_s', 'stage_l', 'stage_mega']) {
     const W = (it.p.ancho || it._w || 10) * (it.p.tw || 1.6), D = it.p.tf || 5, Hs = Math.min(it.p.th2 || 12, ctx.interior ? ctx.ceil - 0.3 : 99), SD = it.p.fondo || it._d || 5;
     const holder = new THREE.Group(); holder.position.z = -SD / 2 - D / 2 + 0.3; R.g.add(holder);
     const th = buildTheme(holder, tema, W, Hs, D, it), u0 = R.update;
+    R.blocks = (R.blocks || []).concat([[-W / 2, -SD / 2 - D - 0.3, W / 2, -SD / 2 + 0.2]]);   // nadie pasa por detrás del escenario ni por el decorado
     R.update = function (S, dt) { if (u0) u0.call(this, S, dt); th.update(S, dt); };
     return R;
   };
