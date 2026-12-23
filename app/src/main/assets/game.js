@@ -83229,7 +83229,18 @@ function stripUpd(m, it, S) { fixtureColor(it, S, 0, _col); m.color.copy(_col).m
 def('stage_s', {
   cat: 'escenario', name: 'Escenario', icon: '🎤', w: 8, d: 5, block: true, stage: true, desc: 'Plataforma de escenario a medida. Sin escalera: añádela tú desde Escenarios → Escalera para escenario.',
   params: [{ k: 'ancho', n: 'Largo', t: 'range', min: 2, max: 40, step: 0.5, d: 8 }, { k: 'fondo', n: 'Ancho (fondo)', t: 'range', min: 1.5, max: 20, step: 0.5, d: 5 }, { k: 'alto', n: 'Altura', t: 'range', min: 0.2, max: 3, step: 0.1, d: 0.8 }, ...P_COLOR],
-  build(it, ctx) { const g = new THREE.Group(), W = it.p.ancho || 8, D = it.p.fondo || 5, H = it.p.alto || 0.8; it._w = W; it._d = D; const s = stageBase(g, W, D, H, it); return { g, top: H, update(S) { stripUpd(s, it, S); } }; }
+  build(it, ctx) {
+    const g = new THREE.Group(), W = it.p.ancho || 8, D = it.p.fondo || 5, H = it.p.alto || 0.8; it._w = W; it._d = D; const s = stageBase(g, W, D, H, it);
+    let rigL = [], lp = null;
+    if (it.p.rtruss === 'si') {   // estructura truss opcional con montaje de luces
+      const T = Math.min(ctx.interior ? ctx.ceil - 0.6 : 99, H + (it.p.ralt || 6)), X = W / 2 - 0.2, Z = D / 2 - 0.3;
+      trussMesh(g, [new V3(-X, H, Z), new V3(-X, T, Z), new V3(X, T, Z), new V3(X, H, Z)], 0.35);
+      trussMesh(g, [new V3(-X, H, -Z), new V3(-X, T, -Z), new V3(X, T, -Z), new V3(X, H, -Z)], 0.35);
+      trussMesh(g, [new V3(-X, T, -Z), new V3(-X, T, Z)], 0.35); trussMesh(g, [new V3(X, T, -Z), new V3(X, T, Z)], 0.35);
+      rigL = stageRig(g, it, W, D, H, T, -Z, Z, X, { defs: RIG_DEF_S, midTruss: true });
+    }
+    return { g, top: H, update(S) { stripUpd(s, it, S); if (rigL.length) { lp = stageLightProxy(it, lp); stageRigUpdate(rigL, lp, S); } }, dispose() { rigL.forEach(f => { if (f.h) f.h.dispose(); if (f.mat) f.mat.dispose(); }); } };
+  }
 });
 def('stage_l', {
   cat: 'escenario', name: 'Escenario grande con truss', icon: '🎪', w: 14, d: 8, block: true, stage: true,
@@ -83241,14 +83252,13 @@ def('stage_l', {
     trussMesh(g, [new V3(-X, H, Z), new V3(-X, T, Z), new V3(X, T, Z), new V3(X, H, Z)], 0.4);
     trussMesh(g, [new V3(-X, H, -Z), new V3(-X, T, -Z), new V3(X, T, -Z), new V3(X, H, -Z)], 0.4);
     trussMesh(g, [new V3(-X, T, -Z), new V3(-X, T, Z)], 0.4); trussMesh(g, [new V3(X, T, -Z), new V3(X, T, Z)], 0.4);
-    const heads = [], nh = Math.max(2, Math.round((W - 3) / 2));
-    if (it.p.luces !== 'no') for (let i = 0; i < nh; i++) heads.push(new Head(g, -(W - 4) / 2 + i * (W - 4) / Math.max(1, nh - 1), T - 0.25, Z, { spread: 0.022, soft: 1.3 }));
+    const rigL = stageRig(g, it, W, D, H, T, -Z, Z, X, { defs: RIG_DEF_L, midTruss: true, legacyOff: it.p.luces === 'no' });
     const sh = Math.min(5, T - H - 1.2), scr = new Screen(g, Math.max(2, W - 4), sh, 0, H + 0.6 + sh / 2, -Z - 0.2, 'auto'); let lp = null;
     return {
       g, top: H, update(S) {
         stripUpd(s, it, S); scr.update(S, it); lp = stageLightProxy(it, lp);
-        heads.forEach((h, i) => { headMove(lp, S, i, nh, _dir); h.aim(_dir[0], _dir[1]); fixtureColor(lp, S, i, _col); h.render(_col, fxInten(lp, S, i) * 1.2, S); });
-      }, dispose() { heads.forEach(h => h.dispose()); scr.dispose(); }
+        stageRigUpdate(rigL, lp, S);
+      }, dispose() { rigL.forEach(f => { if (f.h) f.h.dispose(); if (f.mat) f.mat.dispose(); }); scr.dispose(); }
     };
   }
 });
@@ -83273,7 +83283,7 @@ def('stage_mega', {
     trussMesh(g, [new V3(-X, H, zf), new V3(-X, TH, zf), new V3(X, TH, zf), new V3(X, H, zf)], 0.5);
     trussMesh(g, [new V3(-X, TH, zb), new V3(-X, TH, zf)], 0.5); trussMesh(g, [new V3(X, TH, zb), new V3(X, TH, zf)], 0.5);
     trussMesh(g, [new V3(-X, H + (TH - H) * 0.62, zf), new V3(X, H + (TH - H) * 0.62, zf)], 0.4);
-    const rigL = stageRig(g, it, W, D, H, TH, zb, zf, X);   // aparatos en barras y columnas (configurable)
+    const rigL = stageRig(g, it, W, D, H, TH, zb, zf, X, { defs: RIG_DEF_MEGA });   // aparatos en barras y columnas (configurable)
     let lp = null; const lz = stageLaserProxy(it);
     const lasers = [-(W / 2 - 4), W / 2 - 4].map(x => { const L = laserItem(lz, { interior: false, ceil: 30 }, { floor: true, n: 16 }); L.g.position.set(x, H, D / 2 - 0.6); g.add(L.g); return L; });
     const fx = [];
@@ -85115,18 +85125,25 @@ for (const id of ['stage_s', 'stage_l', 'stage_mega']) {
 /* ---------- Iluminación configurable del megaescenario: cualquier tipo de aparato en cada barra y columna ---------- */
 const RIG_TYPES = [['ninguna', 'Nada'], ['beam', 'Cabezas beam'], ['beam4', 'Barras de 4 beams'], ['spot', 'Cabezas spot'], ['wash', 'Cabezas wash'], ['estrobo', 'Estrobos'], ['ledbar', 'Barra LED pixel corrida'], ['mix', 'Mezcla beam + wash']];
 const RIG_SETS = [
-  ['top', '⬆ Barra superior delantera', 'beam'], ['mid', '➖ Barra media delantera', 'wash'], ['back', '⬆ Barra superior trasera', 'ninguna'],
-  ['side', '↔ Barras laterales de arriba', 'ninguna'], ['colf', '▮ Columnas delanteras', 'ninguna'], ['colb', '▮ Columnas traseras', 'ninguna'], ['extra', '➕ Barras extra delante (entre media y arriba)', 'ninguna']
+  ['top', '⬆ Barra superior delantera'], ['mid', '➖ Barra media delantera'], ['back', '⬆ Barra superior trasera'],
+  ['side', '↔ Barras laterales de arriba'], ['colf', '▮ Columnas delanteras'], ['colb', '▮ Columnas traseras'], ['extra', '➕ Barras extra delante']
 ];
-const P_STAGE_RIG = [];
-for (const [k, n, d] of RIG_SETS) {
-  P_STAGE_RIG.push({ k: 'r' + k, n: '🎛 ' + n + ': aparatos', t: 'sel', o: RIG_TYPES, d });
-  P_STAGE_RIG.push({ k: 'n' + k, n: '🎛 ' + n + ': cantidad (0 = automática)', t: 'range', min: 0, max: k.startsWith('col') ? 12 : 40, step: 1, d: 0, show: p => (p['r' + k] || d) !== 'ninguna' });
+const RIG_PRESETS = [['personal', 'Personalizado (lo que elijas abajo)'], ['maxbeam', '🔥 Máximo de barras de 4 beams (barras y patas)'], ['maxcab', '🔥 Máximo de cabezas beam (barras y patas)'], ['maxmix', '🔥 Máximo mezcla (4 beams en barras, beams en patas)']];
+function rigParams(defs, withTruss) {
+  const L = [];
+  if (withTruss) L.push({ k: 'rtruss', n: '🏗 Estructura truss sobre el escenario', t: 'sel', o: [['no', 'No'], ['si', 'Sí']], d: 'no' }, { k: 'ralt', n: '🏗 Altura de la estructura (m)', t: 'range', min: 3, max: 16, step: 0.5, d: 6, show: p => p.rtruss === 'si' });
+  const on = p => !withTruss || p.rtruss === 'si';
+  L.push({ k: 'rpre', n: '🎛 Montaje de luces', t: 'sel', o: RIG_PRESETS, d: 'personal', show: on });
+  for (const [k, n] of RIG_SETS) {
+    const d = defs[k] || 'ninguna';
+    L.push({ k: 'r' + k, n: '🎛 ' + n + ': aparatos', t: 'sel', o: RIG_TYPES, d, show: p => on(p) && (p.rpre || 'personal') === 'personal' });
+    L.push({ k: 'n' + k, n: '🎛 ' + n + ': cantidad (0 = automática)', t: 'range', min: 0, max: k.startsWith('col') ? 12 : 40, step: 1, d: 0, show: p => on(p) && (p.rpre || 'personal') === 'personal' && (p['r' + k] || d) !== 'ninguna' });
+  }
+  L.find(p => p.k === 'nextra').n = '🎛 Barras extra: aparatos por barra (0 = automática)';
+  L.push({ k: 'bextra', n: '🎛 Número de barras extra', t: 'range', min: 1, max: 4, step: 1, d: 2, show: p => on(p) && (p.rpre || 'personal') === 'personal' && (p.rextra || defs.extra || 'ninguna') !== 'ninguna' });
+  return L;
 }
-P_STAGE_RIG.push({ k: 'nextra', n: '🎛 Número de barras extra', t: 'range', min: 1, max: 4, step: 1, d: 2, show: p => (p.rextra || 'ninguna') !== 'ninguna' });
-P_STAGE_RIG.splice(P_STAGE_RIG.findIndex(p => p.k === 'nextra' && p.t === 'range' && p.max === 40), 1);   // la cantidad de barras extra va aparte
-P_STAGE_RIG.push({ k: 'qextra', n: '🎛 Barras extra: aparatos por barra (0 = automática)', t: 'range', min: 0, max: 40, step: 1, d: 0, show: p => (p.rextra || 'ninguna') !== 'ninguna' });
-
+const RIG_DEF_MEGA = { top: 'beam', mid: 'wash' }, RIG_DEF_L = { top: 'beam' }, RIG_DEF_S = {};
 // monta los aparatos de un tramo a → b. vert: el tramo es una columna (miran al frente)
 function rigBuild(g, type, n, a, b, vert, list) {
   if (type === 'ninguna' || n <= 0) return;
@@ -85154,18 +85171,29 @@ function rigBuild(g, type, n, a, b, vert, list) {
   }
 }
 function rigAuto(k, W, Hc) { return { top: Math.round(W / 2.6), mid: Math.round(W / 4.4), back: Math.round(W / 3.5), side: 4, colf: Math.max(2, Math.round(Hc / 2.2)), colb: Math.max(2, Math.round(Hc / 2.2)), extra: Math.round(W / 3.2) }[k]; }
-function stageRig(g, it, W, D, H, TH, zb, zf, X) {
-  const list = [], P = it.p, n = (k, max) => Math.min(max, P['n' + k] || rigAuto(k, W, TH - H));
-  const ty = k => P['r' + k] || RIG_SETS.find(r => r[0] === k)[2];
-  const factor = t => t === 'beam4' ? 0.45 : 1;   // las barras de 4 ocupan más
+// opt: { defs, midTruss (dibujar la barra media si se usa), legacyOff (escenario grande con «luces: no») }
+function stageRig(g, it, W, D, H, TH, zb, zf, X, opt) {
+  opt = opt || {}; const list = [], P = it.p, defs = opt.defs || RIG_DEF_MEGA, pre = P.rpre || 'personal';
+  const colH = TH - H - 2, barL = 2 * X - 3;
+  let ty = k => P['r' + k] || (opt.legacyOff && k === 'top' ? 'ninguna' : defs[k] || 'ninguna'), cnt = k => P['n' + k] || 0;
+  if (pre !== 'personal') {   // de serie: lo máximo que cabe en barras y patas
+    const T = { maxbeam: { bar: 'beam4', col: 'beam4' }, maxcab: { bar: 'beam', col: 'beam' }, maxmix: { bar: 'beam4', col: 'beam' } }[pre];
+    const fit = (t, len) => Math.max(1, Math.floor(len / (t === 'beam4' ? 2.35 : 0.85)));
+    const M = { top: [T.bar, barL], mid: [T.bar, barL - 2], colf: [T.col, colH], colb: [T.col, colH] };
+    ty = k => M[k] ? M[k][0] : 'ninguna'; cnt = k => M[k] ? fit(M[k][0], M[k][1]) : 0;
+  }
+  const n = (k, max) => Math.min(max, cnt(k) || rigAuto(k, W, TH - H));
+  const factor = (t, k) => t === 'beam4' && !cnt(k) ? 0.45 : 1;   // en automático, las barras de 4 ocupan más
+  const N = (k, max) => Math.round(n(k, max) * factor(ty(k), k));
   const yMid = H + (TH - H) * 0.62;
-  rigBuild(g, ty('top'), Math.round(n('top', 40) * factor(ty('top'))), new V3(-X + 1.5, TH, zf), new V3(X - 1.5, TH, zf), false, list);
-  rigBuild(g, ty('mid'), Math.round(n('mid', 40) * factor(ty('mid'))), new V3(-X + 2.5, yMid, zf), new V3(X - 2.5, yMid, zf), false, list);
-  rigBuild(g, ty('back'), Math.round(n('back', 40) * factor(ty('back'))), new V3(-X + 1.5, TH, zb), new V3(X - 1.5, TH, zb), false, list);
-  for (const x of [-X, X]) rigBuild(g, ty('side'), Math.round(n('side', 20) * factor(ty('side'))), new V3(x, TH, zb + 1), new V3(x, TH, zf - 1), false, list);
-  for (const x of [-X, X]) rigBuild(g, ty('colf'), Math.round(n('colf', 12) * factor(ty('colf'))), new V3(x, H + 1, zf), new V3(x, TH - 1, zf), true, list);
-  for (const x of [-X, X]) rigBuild(g, ty('colb'), Math.round(n('colb', 12) * factor(ty('colb'))), new V3(x, H + 1, zb), new V3(x, TH - 1, zb), true, list);
-  if (ty('extra') !== 'ninguna') { const nb = P.nextra || 2; for (let j = 1; j <= nb; j++) { const y = yMid + (TH - yMid) * j / (nb + 1); trussMesh(g, [new V3(-X, y, zf), new V3(X, y, zf)], 0.35); rigBuild(g, ty('extra'), Math.round((P.qextra || rigAuto('extra', W)) * factor(ty('extra'))), new V3(-X + 2, y, zf), new V3(X - 2, y, zf), false, list); } }
+  rigBuild(g, ty('top'), N('top', 40), new V3(-X + 1.5, TH, zf), new V3(X - 1.5, TH, zf), false, list);
+  if (ty('mid') !== 'ninguna' && opt.midTruss) trussMesh(g, [new V3(-X, yMid, zf), new V3(X, yMid, zf)], 0.35);
+  rigBuild(g, ty('mid'), N('mid', 40), new V3(-X + 2.5, yMid, zf), new V3(X - 2.5, yMid, zf), false, list);
+  rigBuild(g, ty('back'), N('back', 40), new V3(-X + 1.5, TH, zb), new V3(X - 1.5, TH, zb), false, list);
+  for (const x of [-X, X]) rigBuild(g, ty('side'), N('side', 20), new V3(x, TH, zb + 1), new V3(x, TH, zf - 1), false, list);
+  for (const x of [-X, X]) rigBuild(g, ty('colf'), N('colf', 12), new V3(x, H + 1, zf), new V3(x, TH - 1, zf), true, list);
+  for (const x of [-X, X]) rigBuild(g, ty('colb'), N('colb', 12), new V3(x, H + 1, zb), new V3(x, TH - 1, zb), true, list);
+  if (ty('extra') !== 'ninguna') { const nb = P.bextra || 2; for (let j = 1; j <= nb; j++) { const y = yMid + (TH - yMid) * j / (nb + 1); trussMesh(g, [new V3(-X, y, zf), new V3(X, y, zf)], 0.35); rigBuild(g, ty('extra'), N('extra', 40), new V3(-X + 2, y, zf), new V3(X - 2, y, zf), false, list); } }
   return list;
 }
 function stageRigUpdate(list, lp, S) {
@@ -85178,7 +85206,10 @@ function stageRigUpdate(list, lp, S) {
   }
 }
 
-if (ITEMS.stage_mega && !ITEMS.stage_mega.params.some(p => p.k === 'rtop')) ITEMS.stage_mega.params.push(...P_STAGE_RIG);
+// los tres escenarios con montaje de luces configurable
+if (ITEMS.stage_mega && !ITEMS.stage_mega.params.some(p => p.k === 'rtop')) ITEMS.stage_mega.params.push(...rigParams(RIG_DEF_MEGA, false));
+if (ITEMS.stage_l && !ITEMS.stage_l.params.some(p => p.k === 'rtop')) { ITEMS.stage_l.params = ITEMS.stage_l.params.filter(p => p.k !== 'luces'); ITEMS.stage_l.params.push(...rigParams(RIG_DEF_L, false)); }
+if (ITEMS.stage_s && !ITEMS.stage_s.params.some(p => p.k === 'rtop')) ITEMS.stage_s.params.push(...P_STAGE_LIGHTS, ...rigParams(RIG_DEF_S, true));
 
 /* ===================== La discoteca: salas, objetos, gente, guardado ===================== */
 const FLOORS = [['madera', 'Parquet'], ['marmol', 'Mármol negro'], ['hormigon', 'Hormigón'], ['led', 'Pista LED'], ['cristal', 'Negro espejo'], ['moqueta', 'Moqueta VIP'], ['baldosa', 'Baldosa blanca'], ['tarima', 'Tarima de madera'], ['piedra', 'Piedra ibicenca'], ['arena', 'Arena de playa'], ['cesped', 'Césped']];

@@ -37,7 +37,18 @@ function stripUpd(m, it, S) { fixtureColor(it, S, 0, _col); m.color.copy(_col).m
 def('stage_s', {
   cat: 'escenario', name: 'Escenario', icon: '🎤', w: 8, d: 5, block: true, stage: true, desc: 'Plataforma de escenario a medida. Sin escalera: añádela tú desde Escenarios → Escalera para escenario.',
   params: [{ k: 'ancho', n: 'Largo', t: 'range', min: 2, max: 40, step: 0.5, d: 8 }, { k: 'fondo', n: 'Ancho (fondo)', t: 'range', min: 1.5, max: 20, step: 0.5, d: 5 }, { k: 'alto', n: 'Altura', t: 'range', min: 0.2, max: 3, step: 0.1, d: 0.8 }, ...P_COLOR],
-  build(it, ctx) { const g = new THREE.Group(), W = it.p.ancho || 8, D = it.p.fondo || 5, H = it.p.alto || 0.8; it._w = W; it._d = D; const s = stageBase(g, W, D, H, it); return { g, top: H, update(S) { stripUpd(s, it, S); } }; }
+  build(it, ctx) {
+    const g = new THREE.Group(), W = it.p.ancho || 8, D = it.p.fondo || 5, H = it.p.alto || 0.8; it._w = W; it._d = D; const s = stageBase(g, W, D, H, it);
+    let rigL = [], lp = null;
+    if (it.p.rtruss === 'si') {   // estructura truss opcional con montaje de luces
+      const T = Math.min(ctx.interior ? ctx.ceil - 0.6 : 99, H + (it.p.ralt || 6)), X = W / 2 - 0.2, Z = D / 2 - 0.3;
+      trussMesh(g, [new V3(-X, H, Z), new V3(-X, T, Z), new V3(X, T, Z), new V3(X, H, Z)], 0.35);
+      trussMesh(g, [new V3(-X, H, -Z), new V3(-X, T, -Z), new V3(X, T, -Z), new V3(X, H, -Z)], 0.35);
+      trussMesh(g, [new V3(-X, T, -Z), new V3(-X, T, Z)], 0.35); trussMesh(g, [new V3(X, T, -Z), new V3(X, T, Z)], 0.35);
+      rigL = stageRig(g, it, W, D, H, T, -Z, Z, X, { defs: RIG_DEF_S, midTruss: true });
+    }
+    return { g, top: H, update(S) { stripUpd(s, it, S); if (rigL.length) { lp = stageLightProxy(it, lp); stageRigUpdate(rigL, lp, S); } }, dispose() { rigL.forEach(f => { if (f.h) f.h.dispose(); if (f.mat) f.mat.dispose(); }); } };
+  }
 });
 def('stage_l', {
   cat: 'escenario', name: 'Escenario grande con truss', icon: '🎪', w: 14, d: 8, block: true, stage: true,
@@ -49,14 +60,13 @@ def('stage_l', {
     trussMesh(g, [new V3(-X, H, Z), new V3(-X, T, Z), new V3(X, T, Z), new V3(X, H, Z)], 0.4);
     trussMesh(g, [new V3(-X, H, -Z), new V3(-X, T, -Z), new V3(X, T, -Z), new V3(X, H, -Z)], 0.4);
     trussMesh(g, [new V3(-X, T, -Z), new V3(-X, T, Z)], 0.4); trussMesh(g, [new V3(X, T, -Z), new V3(X, T, Z)], 0.4);
-    const heads = [], nh = Math.max(2, Math.round((W - 3) / 2));
-    if (it.p.luces !== 'no') for (let i = 0; i < nh; i++) heads.push(new Head(g, -(W - 4) / 2 + i * (W - 4) / Math.max(1, nh - 1), T - 0.25, Z, { spread: 0.022, soft: 1.3 }));
+    const rigL = stageRig(g, it, W, D, H, T, -Z, Z, X, { defs: RIG_DEF_L, midTruss: true, legacyOff: it.p.luces === 'no' });
     const sh = Math.min(5, T - H - 1.2), scr = new Screen(g, Math.max(2, W - 4), sh, 0, H + 0.6 + sh / 2, -Z - 0.2, 'auto'); let lp = null;
     return {
       g, top: H, update(S) {
         stripUpd(s, it, S); scr.update(S, it); lp = stageLightProxy(it, lp);
-        heads.forEach((h, i) => { headMove(lp, S, i, nh, _dir); h.aim(_dir[0], _dir[1]); fixtureColor(lp, S, i, _col); h.render(_col, fxInten(lp, S, i) * 1.2, S); });
-      }, dispose() { heads.forEach(h => h.dispose()); scr.dispose(); }
+        stageRigUpdate(rigL, lp, S);
+      }, dispose() { rigL.forEach(f => { if (f.h) f.h.dispose(); if (f.mat) f.mat.dispose(); }); scr.dispose(); }
     };
   }
 });
@@ -81,7 +91,7 @@ def('stage_mega', {
     trussMesh(g, [new V3(-X, H, zf), new V3(-X, TH, zf), new V3(X, TH, zf), new V3(X, H, zf)], 0.5);
     trussMesh(g, [new V3(-X, TH, zb), new V3(-X, TH, zf)], 0.5); trussMesh(g, [new V3(X, TH, zb), new V3(X, TH, zf)], 0.5);
     trussMesh(g, [new V3(-X, H + (TH - H) * 0.62, zf), new V3(X, H + (TH - H) * 0.62, zf)], 0.4);
-    const rigL = stageRig(g, it, W, D, H, TH, zb, zf, X);   // aparatos en barras y columnas (configurable)
+    const rigL = stageRig(g, it, W, D, H, TH, zb, zf, X, { defs: RIG_DEF_MEGA });   // aparatos en barras y columnas (configurable)
     let lp = null; const lz = stageLaserProxy(it);
     const lasers = [-(W / 2 - 4), W / 2 - 4].map(x => { const L = laserItem(lz, { interior: false, ceil: 30 }, { floor: true, n: 16 }); L.g.position.set(x, H, D / 2 - 0.6); g.add(L.g); return L; });
     const fx = [];
