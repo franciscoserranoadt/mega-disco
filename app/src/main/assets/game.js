@@ -86005,7 +86005,7 @@ const CSS = `
 #toast{position:absolute;top:58px;left:50%;transform:translateX(-50%);background:var(--bg2);border:1px solid var(--neo);border-radius:12px;padding:8px 14px;font-weight:700;opacity:0;transition:opacity .3s;pointer-events:none;max-width:80vw;text-align:center}
 .ov{position:absolute;inset:0;background:rgba(5,2,14,.55);display:flex;align-items:center;justify-content:center;pointer-events:auto;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
 .dlg{background:var(--bg2);border:1px solid var(--ln);border-radius:18px;padding:14px;max-width:min(640px,94vw);max-height:92vh;overflow-y:auto;width:100%}
-.dlg h2{margin:0 0 10px;font-size:18px} .dlg p{color:var(--mu);margin:6px 0}
+.dlg.wide{max-width:min(760px,96vw)} .dlg h2{margin:0 0 10px;font-size:18px} .dlg p{color:var(--mu);margin:6px 0}
 .dlg .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap;position:sticky;bottom:-14px;background:linear-gradient(transparent,var(--bg2) 30%);padding:10px 0 4px}
 #menu{position:absolute;inset:0;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 0%,rgba(5,2,14,.55) 70%)}
 #menu h1{margin:0;font-size:min(13vw,74px);font-weight:900;letter-spacing:4px;line-height:1;font-style:italic;background:linear-gradient(90deg,#ff2bd6,#ffd000,#00e5ff,#ff2bd6);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 6s linear infinite;filter:drop-shadow(0 0 18px rgba(255,43,214,.7))}
@@ -86044,6 +86044,7 @@ const UI = {
     this.nameEl = el('div', null, '', nm); this.nameEl.id = 'name'; this.statsEl = el('div', null, '', nm); this.statsEl.id = 'now';
     nm.onclick = () => this.renameClub();
     this.undoBtn = this.btn(top, '↶', () => App.undo(), 'ic'); this.undoBtn.title = 'Deshacer'; this.undoBtn.style.opacity = 0.4;
+    this.invBtn = this.btn(top, '📋', () => this.inventory(), 'ic'); this.invBtn.title = 'Todo lo instalado';
     el('div', 'sp', null, top);
     const nowc = el('div', 'chip p', '', top); nowc.style.cssText += 'display:flex;flex-direction:column;justify-content:center;min-height:40px'; this.nowEl = el('div', null, '', nowc); this.nowEl.id = 'now'; this.secEl = el('div', null, '', nowc); this.secEl.id = 'now'; nowc.style.cursor = 'pointer'; nowc.onclick = () => { if (!Show.party) return; if (Sound.nextTrack()) this.toast('⏭ El DJ pasa al siguiente tema (mezcla de 8 compases)'); else this.toast('🎧 Ya está mezclando, espera un momento'); };
     this.partyBtn = this.btn(top, '▶ FIESTA', () => { Show.setParty(!Show.party); this.refreshTop(); });
@@ -86189,6 +86190,73 @@ const UI = {
       <li><b>☰ Menú:</b> guarda, carga y gestiona varias partidas. Se autoguarda cada 2 minutos.</li></ul><div class="acts"></div>`);
     this.btn(m.d.querySelector('.acts'), '¡Entendido!', () => m.close(), 'on');
   },
+  // inventario: lista de todo lo instalado, para editar, ir, duplicar o borrar de un vistazo
+  inventory() {
+    const st = this.invState = this.invState || { q: '', cat: '', area: '', sel: new Set() };
+    st.sel = new Set([...st.sel].filter(id => Club.data.items.some(q => q.id === id)));
+    const m = this.modal(`<h2>📋 Todo lo instalado</h2>
+      <input class="inv-q" placeholder="🔎 Buscar (nombre, tipo…)" style="width:100%;box-sizing:border-box;padding:9px 12px;border-radius:12px;border:1px solid var(--ln);background:rgba(255,255,255,.06);color:inherit;font-size:15px;margin-bottom:8px">
+      <div class="inv-cats" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:6px"></div>
+      <div class="inv-areas" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:6px"></div>
+      <div class="inv-bar" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0 6px"></div>
+      <div class="inv-list" style="max-height:52vh;overflow-y:auto;display:flex;flex-direction:column;gap:5px"></div>
+      <div class="acts"></div>`, 'wide');
+    const D = m.d, list = D.querySelector('.inv-list'), q = D.querySelector('.inv-q'), bar = D.querySelector('.inv-bar');
+    q.value = st.q; q.oninput = () => { st.q = q.value; draw(); };
+    const chip = (parent, label, on, fn) => { const b = this.btn(parent, label, fn, 'sm' + (on ? ' on' : '')); b.style.whiteSpace = 'nowrap'; return b; };
+    const areaName = it => { const a = Club.areaAt(it.x, it.z); return a ? a.name : 'Exterior'; };
+    const filtered = () => {
+      const t = st.q.trim().toLowerCase();
+      return Club.data.items.filter(it => { const d = ITEMS[it.type]; if (!d) return false;
+        if (st.cat && d.cat !== st.cat) return false;
+        if (st.area && areaName(it) !== st.area) return false;
+        return !t || (d.name + ' ' + it.type + ' ' + (it.p && (it.p.tema || it.p.txt || '')) + ' ' + areaName(it)).toLowerCase().includes(t); });
+    };
+    const draw = () => {
+      // filtros
+      const cats = D.querySelector('.inv-cats'); cats.innerHTML = '';
+      const cnt = {}; for (const it of Club.data.items) { const d = ITEMS[it.type]; if (d) cnt[d.cat] = (cnt[d.cat] || 0) + 1; }
+      chip(cats, `Todo (${Club.data.items.length})`, !st.cat, () => { st.cat = ''; draw(); });
+      for (const [k, n, e] of CATS) if (cnt[k]) chip(cats, `${e} ${n} (${cnt[k]})`, st.cat === k, () => { st.cat = st.cat === k ? '' : k; draw(); });
+      const ars = D.querySelector('.inv-areas'); ars.innerHTML = '';
+      const names = [...new Set(Club.data.items.map(areaName))];
+      if (names.length > 1) { chip(ars, '🏛️ Todas las salas', !st.area, () => { st.area = ''; draw(); }); for (const n of names) chip(ars, n, st.area === n, () => { st.area = st.area === n ? '' : n; draw(); }); }
+      // lista
+      const L = filtered(); list.innerHTML = '';
+      if (!L.length) el('p', null, Club.data.items.length ? 'Nada coincide con el filtro.' : 'Todavía no has instalado nada.', list).style.opacity = 0.7;
+      // agrupar iguales seguidos por tipo
+      L.sort((a, b) => (ITEMS[a.type].cat + ITEMS[a.type].name).localeCompare(ITEMS[b.type].cat + ITEMS[b.type].name) || a.id - b.id);
+      let lastT = null, n = 0;
+      for (const it of L) {
+        const d = ITEMS[it.type]; if (d.name !== lastT) { n = 0; lastT = d.name; } n++;
+        const extra = it.p && it.p.tema && it.p.tema !== 'ninguna' ? ' · ' + ((TEMAS.find(t => t[0] === it.p.tema) || [0, it.p.tema])[1]) : it.p && it.p.txt ? ' · «' + esc(String(it.p.txt).slice(0, 18)) + '»' : '';
+        const row = el('div', 'inv-row', `<label style="display:flex;align-items:center;gap:8px;flex:1;min-width:0;cursor:pointer"><input type="checkbox" ${st.sel.has(it.id) ? 'checked' : ''} style="width:20px;height:20px"><span style="font-size:22px">${d.icon}</span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>${esc(d.name)} ${n}</b><span style="opacity:.65;font-size:12px"> · ${esc(areaName(it))}${extra}${it.p && it.p.montaje === 'truss' ? ' · en truss' : ''}</span></span></label><span class="bs" style="display:flex;gap:4px;flex-shrink:0"></span>`, list);
+        row.style.cssText = 'display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:12px;background:rgba(255,255,255,.05)';
+        row.querySelector('input').onchange = e => { if (e.target.checked) st.sel.add(it.id); else st.sel.delete(it.id); drawBar(); };
+        const bs = row.querySelector('.bs');
+        this.btn(bs, '⚙️', () => { m.close(); Cam.focusOn(it.x, it.z, Math.max(14, (it._w || 4) * 1.6)); App.select(it); }, 'sm').title = 'Editar';
+        this.btn(bs, '📍', () => { m.close(); Cam.focusOn(it.x, it.z, Math.max(14, (it._w || 4) * 1.6)); App.select(it); UI.closeInsp && UI.closeInsp(); }, 'sm').title = 'Ir';
+        this.btn(bs, '⧉', () => { App.pushUndo(); const c = JSON.parse(JSON.stringify(it.p || {})); delete c.truss; Club.addItem(it.type, it.x + 1.5, it.z + 1.5, it.rot || 0, c); this.refreshTop(); this.toast('Duplicado: ' + d.name); draw(); }, 'sm').title = 'Duplicar';
+        this.btn(bs, '🗑', () => { if (App.sel === it) App.deselect(); Club.removeItem(it); st.sel.delete(it.id); this.refreshTop(); this.toast('Borrado: ' + d.name + ' (↶ para deshacer)'); draw(); }, 'sm red').title = 'Borrar';
+      }
+      drawBar();
+    };
+    const drawBar = () => {
+      bar.innerHTML = ''; const L = filtered(), ns = st.sel.size;
+      el('span', null, `${L.length} elemento${L.length === 1 ? '' : 's'}${ns ? ` · <b>${ns} marcado${ns === 1 ? '' : 's'}</b>` : ''}`, bar).style.cssText = 'opacity:.8;font-size:13px;margin-right:auto';
+      this.btn(bar, '☑ Marcar todos', () => { for (const it of L) st.sel.add(it.id); draw(); }, 'sm');
+      if (ns) {
+        this.btn(bar, '☐ Ninguno', () => { st.sel.clear(); draw(); }, 'sm');
+        this.btn(bar, `🗑 Borrar ${ns}`, () => this.confirm('Borrar marcados', `¿Borrar ${ns} elemento${ns === 1 ? '' : 's'}? Puedes deshacerlo con ↶.`, 'Borrar', () => {
+          App.pushUndo(); App._noUndo = true;
+          for (const id of [...st.sel]) { const it = Club.data.items.find(q => q.id === id); if (it) { if (App.sel === it) App.deselect(); Club.removeItem(it); } }
+          App._noUndo = false; st.sel.clear(); this.refreshTop(); this.toast('Borrados (↶ para deshacer)'); draw();
+        }, true), 'sm red');
+      }
+    };
+    draw();
+    const a = D.querySelector('.acts'); this.btn(a, 'Cerrar', () => m.close());
+  },
   gameMenu() {
     const m = this.modal('<h2>☰ Menú</h2><div class="opts" style="flex-direction:column"></div>');
     const c = m.d.querySelector('.opts');
@@ -86196,6 +86264,7 @@ const UI = {
     it('💾 Guardar', () => App.save(), 'on');
     it('📄 Guardar como copia nueva', () => { App.slot = Saves.newSlot(); App.save(); });
     it('📂 Cargar partida', () => this.loadMenu());
+    it('📋 Todo lo instalado (inventario)', () => this.inventory());
     it('✏️ Cambiar nombre del club', () => this.renameClub());
     it('📐 Ampliar parcela', () => this.resizeLot());
     it('⚙️ Ajustes', () => this.settings());
