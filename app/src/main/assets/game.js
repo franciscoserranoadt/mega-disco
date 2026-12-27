@@ -84536,6 +84536,79 @@ function trussG(q, ceil) {
   return g;
 }
 
+// equipamiento propio de los truss con forma (barra, aro, triángulo, cuadrado): 3 capas a elegir
+const KIT_TYPES = [['ninguna', 'Nada'], ['beam', 'Cabezas beam'], ['beam4', 'Barras de 4 beams'], ['spot', 'Cabezas spot'], ['wash', 'Cabezas wash'], ['estrobo', 'Estrobos'], ['tira', 'Tira LED pixel por todo el truss'], ['laser', 'Láseres'], ['co2', 'Chorros de CO2 / nitrógeno'], ['confeti', 'Cañones de confeti'], ['chispas', 'Cascada de chispas'], ['humo', 'Humo']];
+const KIT_POS = [['abajo', 'Colgados debajo'], ['fuera', 'Hacia fuera'], ['dentro', 'Hacia dentro'], ['arriba', 'Encima (hacia arriba)']];
+const isForma = p => ['horizontal', 'redondo', 'triangulo', 'cuadrado'].includes(p.forma || 'portico');
+const KIT_PARAMS = [];
+[['k1', 'beam'], ['k2', 'ninguna'], ['k3', 'ninguna']].forEach(([k, d], j) => {
+  const on = p => isForma(p), act = p => on(p) && (p[k + 't'] || (j ? 'ninguna' : 'ninguna')) !== 'ninguna';
+  KIT_PARAMS.push({ k: k + 't', n: `🎛 Equipamiento ${j + 1}: qué lleva`, t: 'sel', o: KIT_TYPES, d, show: on },
+    { k: k + 'n', n: `🎛 Equipamiento ${j + 1}: cantidad (0 = automática)`, t: 'range', min: 0, max: 48, step: 1, d: 0, show: act },
+    { k: k + 'p', n: `🎛 Equipamiento ${j + 1}: posición`, t: 'sel', o: KIT_POS, d: 'abajo', show: p => act(p) && p[k + 't'] !== 'tira' });
+});
+KIT_PARAMS.push(...P_STAGE_LIGHTS.map(p => Object.assign({}, p, { show: q => isForma(q) && (!p.show || p.show(q)) })),
+  ...P_STAGE_FX.filter(p => ['llc', 'lpat', 'lact', 'lvel2', 'ldim2'].includes(p.k)).map(p => Object.assign({}, p, { show: isForma })),
+  Object.assign({}, P_TRIG, { k: 'ktrig', n: '💥 CO2, confeti, chispas y humo: ¿cuándo?', show: isForma }));
+function kitBuild(g, it, G, ctx) {
+  const list = [], P = it.p;
+  if (G.kind !== 'forma') return list;
+  const up = new V3(0, 1, 0), down = new V3(0, -1, 0);
+  for (let j = 0; j < 3; j++) {
+    const k = 'k' + (j + 1), type = P[k + 't'] || 'ninguna'; if (type === 'ninguna') continue;
+    if (type === 'tira') {   // tira por todo el perímetro
+      const pts = G.pts.map(v => v.clone().add(new V3(0, -0.27 - j * 0.06, 0))); if (G.closed) pts.push(pts[0].clone());
+      const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.01), len = curve.getLength();
+      const mat = new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color() }, c2: { value: new THREE.Color() }, b: { value: 0 }, k: { value: 1 }, n: { value: len * 10 } }, vertexShader: SCREEN_VERT, fragmentShader: `uniform vec3 c, c2; uniform float b, k, n; varying vec2 vUv; void main(){ float px = floor(vUv.x*n); float on = step(fract(px/14.0 - b*0.5), 0.45) + 0.1; gl_FragColor = vec4(mix(c, c2, step(0.5, fract(px/28.0 - b*0.25)))*on*k, 1.0); }`, fog: false });
+      mesh(new THREE.TubeGeometry(curve, Math.max(24, Math.round(len * 3)), 0.05, 5, false), mat, g, 0, 0, 0, false);
+      list.push({ kind: 'strip', mat }); continue;
+    }
+    const auto = { beam: Math.round(G.total / 1.1), spot: Math.round(G.total / 1.4), wash: Math.round(G.total / 1.8), beam4: Math.round(G.total / 3), estrobo: Math.round(G.total / 2), laser: G.closed ? 4 : 2, co2: G.closed ? 4 : 2, confeti: G.closed ? 3 : 2, chispas: G.closed ? 6 : 3, humo: G.closed ? 3 : 2 }[type] || 4;
+    const n = Math.min(48, Math.max(1, P[k + 'n'] || auto)), pos = P[k + 'p'] || 'abajo';
+    for (let i = 0; i < n; i++) {
+      const ts = G.closed ? (i + 0.5 + j * 0.33) / n : (n === 1 ? 0.5 : 0.06 + 0.88 * i / (n - 1)), A = G.at(ts);
+      const h = new THREE.Group(); g.add(h);
+      const dir = pos === 'fuera' ? A.r.clone() : pos === 'dentro' ? A.r.clone().negate() : pos === 'arriba' ? up : down;
+      h.position.copy(A.p).addScaledVector(dir, pos === 'abajo' || pos === 'arriba' ? 0.35 : 0.4);
+      h.quaternion.setFromUnitVectors(down, dir.clone().normalize());   // la «cara» de cada aparato mira hacia dir
+      if (type === 'estrobo') { const m = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }); mesh(new THREE.BoxGeometry(0.5, 0.1, 0.22), M.dark, h, 0, 0.05, 0); mesh(new THREE.PlaneGeometry(0.45, 0.18).rotateX(Math.PI / 2), m, h, 0, -0.01, 0, false); list.push({ kind: 'strobe', mat: m }); continue; }
+      if (type === 'beam4') { const bar = new GB(); bx(bar, 0, 0.12, 0, 2.1, 0.14, 0.2); const bm = mesh(bar.build(), M.black, h); const t = new V3().subVectors(G.at(ts + 0.01).p, A.p); h.rotateOnAxis(new V3(0, 1, 0), 0); bm.rotation.y = 0;
+        const sub = new THREE.Group(); h.add(sub); const tl = t.clone().applyQuaternion(h.quaternion.clone().invert()); sub.rotation.y = -Math.atan2(tl.z, tl.x); bm.rotation.y = sub.rotation.y;
+        for (let q = 0; q < 4; q++) list.push({ kind: 'head', h: new Head(sub, (q - 1.5) * 0.52, 0, 0, { spread: 0.018, soft: 1.3, hang: false }), k: 1.25 }); continue; }
+      if (type === 'beam' || type === 'spot' || type === 'wash') { list.push({ kind: 'head', h: new Head(h, 0, 0, 0, { spread: { beam: 0.02, spot: 0.055, wash: 0.18 }[type], soft: type === 'wash' ? 2.4 : 1.3, wash: type === 'wash', hang: false }), k: type === 'wash' ? 0.9 : 1.3 }); continue; }
+      if (type === 'laser') { const lz = { id: (it.id || 1) * 100 + i, p: { n: 16 } }; const L = laserItem(lz, { interior: false, ceil: 30 }, { floor: true, n: 16 }); h.add(L.g); L.g.rotation.x = Math.PI; list.push({ kind: 'laser', L, lz }); continue; }
+      // efectos que se disparan: CO2, confeti, chispas, humo
+      mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.35, 8), M.dark, h, 0, 0, 0);
+      list.push({ kind: 'fx', type, h, t: 0 });
+    }
+  }
+  return list;
+}
+const _ko = new V3(), _kd = new V3();
+function kitUpdate(list, it, S, dt, st) {
+  if (!list.length) return;
+  st.lp = stageLightProxy(it, st.lp); st.lz = stageLaserProxy(it, st.lz);
+  const heads = list.filter(f => f.kind === 'head'); let i = 0, si = 0;
+  const fire = list.some(f => f.kind === 'fx') && trigFire({ p: { trig: it.p.ktrig || 'drop' }, _test: it._test }, S, 'co2');
+  if (it._test > 0) it._test--;
+  for (const f of list) {
+    if (f.kind === 'head') { headMove(st.lp, S, i, heads.length, _dir); f.h.aim(_dir[0], _dir[1]); fixtureColor(st.lp, S, i, _col); f.h.render(_col, fxInten(st.lp, S, i) * f.k, S); i++; }
+    else if (f.kind === 'strobe') { const on = S.party && (S.sec === 'drop' || (S.sec === 'build' && S.secI >= 6)) ? (fract(S.beat * 4 + si * 0.13) < 0.25 ? 3 : 0.02) : 0.02; f.mat.color.setScalar(on * S.master * (st.lp.p.dim != null ? st.lp.p.dim : 1)); si++; }
+    else if (f.kind === 'strip') { fixtureColor(st.lp, S, 0, _col); fixtureColor(st.lp, S, 1, _col2); f.mat.uniforms.c.value.copy(_col); f.mat.uniforms.c2.value.copy(_col2); f.mat.uniforms.b.value = S.beat * (st.lp.p.vel || 1); f.mat.uniforms.k.value = 1.2 * S.master * (st.lp.p.dim != null ? st.lp.p.dim : 1); }
+    else if (f.kind === 'laser') { Object.assign(f.lz.p, st.lz.p); f.L.update(S); }
+    else if (f.kind === 'fx') {
+      if (fire) { f.t = f.type === 'co2' ? 1.5 : f.type === 'humo' ? 2 : 0.1; if (f.type === 'co2' && !st.snd) { Sound.co2(); st.snd = 1; } }
+      if (f.t > 0) {
+        f.t -= dt; f.h.updateWorldMatrix(true, false); _ko.set(0, -0.25, 0).applyMatrix4(f.h.matrixWorld); _kd.set(0, -1, 0).transformDirection(f.h.matrixWorld);
+        if (f.type === 'co2') Emit.n2(_ko.x, _ko.y, _ko.z, _kd);
+        else if (f.type === 'confeti') { Emit.confetti(_ko.x, _ko.y, _ko.z, _kd.multiplyScalar(0.6), 60, S.pal); f.t = 0; }
+        else if (f.type === 'chispas') { for (let q = 0; q < 6; q++) FX.sparks.emit(_ko.x, _ko.y, _ko.z, _kd.x * 2 + (Math.random() - 0.5) * 0.8, _kd.y * 2 - Math.random(), _kd.z * 2 + (Math.random() - 0.5) * 0.8, _col.setRGB(1, 0.75, 0.35), 1.6 + Math.random(), 0.06, 4, 0.4, 0, 1); f.t = Math.max(f.t, 0); if (fire) f.t = 2.5; }
+        else if (f.type === 'humo') Emit.smoke(_ko.x, _ko.y, _ko.z, _col.setRGB(0.7, 0.72, 0.78), 1, 2, 0.6, 3, 5);
+      }
+    }
+  }
+  if (!fire) st.snd = 0;
+}
 const TRUSS_MOV = [['fijo', 'Quieto'], ['auto', 'Automático (sigue la música)'], ['ola', 'Ola (sube y baja en onda)'], ['drop', 'Baja en el DROP'], ['respira', 'Respira (lento)'], ['balanceo', 'Balanceo'], ['giro', 'Gira sobre sí mismo'], ['manual', 'Manual (a mi gusto)']];
 const TRUSS_SCENES = [[null, 'Cada truss a su aire'], ['arriba', 'Todos ARRIBA'], ['abajo', 'Todos ABAJO'], ['ola', 'OLA'], ['auto', 'Automático con la música'], ['caos', 'Caos (cada uno distinto)']];
 def('truss', {
@@ -84553,7 +84626,8 @@ def('truss', {
     { k: 'mov', n: 'Movimiento (si cuelga del techo)', t: 'sel', o: TRUSS_MOV, d: 'fijo' },
     { k: 'rec', n: 'Cuánto baja (m)', t: 'range', min: 0.5, max: 10, step: 0.5, d: 3, show: p => (p.mov || 'fijo') !== 'fijo' },
     { k: 'vel', n: 'Velocidad del movimiento', t: 'range', min: 0.2, max: 3, step: 0.1, d: 1, show: p => (p.mov || 'fijo') !== 'fijo' },
-    { k: 'pos', n: 'Posición manual (0 arriba · 1 abajo)', t: 'range', min: 0, max: 1, step: 0.05, d: 0, show: p => p.mov === 'manual' }
+    { k: 'pos', n: 'Posición manual (0 arriba · 1 abajo)', t: 'range', min: 0, max: 1, step: 0.05, d: 0, show: p => p.mov === 'manual' },
+    ...KIT_PARAMS
   ],
   build(it, ctx) {
     const g = new THREE.Group(), G = trussG(it, ctx.ceil), s = it.p.grueso || 0.4, pf = it.p.perfil || 'cuadrado', gb = new GB();
@@ -84580,6 +84654,7 @@ def('truss', {
       for (const c of cables) c.scale.y = Math.max(0.01, ctx.ceil - c.position.y);
     }
     // tira LED
+    const kit = kitBuild(g, it, G, ctx), kst = {};
     let ledMat = null;
     if ((it.p.tled || 'no') !== 'no') {
       ledMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }); const lg = new GB();
@@ -84595,6 +84670,7 @@ def('truss', {
       g, update(S, dt) {
         dt = Math.min(0.1, dt || 0.016);
         if (ledMat) { const m = it.p.tled; if (m === 'blanco') ledMat.color.setScalar(1.6 * S.master); else { fixtureColor(it, S, 0, _col); ledMat.color.copy(_col).multiplyScalar((m === 'ritmo' ? 0.4 + 2.2 * Math.pow(1 - fract(S.beat), 2) : 1.6) * S.master); } }
+        kitUpdate(kit, it, S, dt, kst);
         if (!movable) return;
         const sc = Club.data.trussScene || null; let mov = it.p.mov || 'fijo';
         if (sc) mov = sc === 'arriba' || sc === 'abajo' ? 'scene' : sc === 'caos' ? ['ola', 'auto', 'balanceo', 'giro', 'respira'][(it.idx || 0) % 5] : sc;
@@ -84630,7 +84706,7 @@ def('truss', {
           const R = q.R; if (!R.staticM) { if (R.g.matrixAutoUpdate) R.g.updateMatrix(); R.staticM = R.g.matrix.clone(); R.g.matrixAutoUpdate = false; }
           R.g.matrix.multiplyMatrices(Mt, R.staticM);
         }
-      }, dispose() { if (ledMat) ledMat.dispose(); }
+      }, dispose() { if (ledMat) ledMat.dispose(); kit.forEach(f => { if (f.h && f.h.dispose) f.h.dispose(); if (f.mat) f.mat.dispose(); if (f.L && f.L.dispose) f.L.dispose(); }); }
     };
   }
 });
