@@ -231,6 +231,8 @@ def('ledbar', {
   desc: 'Barra de píxeles LED. Ajusta largo, ancho de la luz y grosor. Vertical, horizontal o tumbada, y anclada al suelo, al techo, a la pared más cercana o a un truss.',
   params: [...P_COLOR,
     { k: 'ori', n: 'Posición', t: 'sel', o: [['vertical', 'Vertical'], ['horizontal', 'Horizontal (de canto, mirando al frente)'], ['plano', 'Tumbada (mirando arriba o abajo)'], ['diagonal', 'Diagonal']], d: 'vertical' },
+    { k: 'diag', n: 'Ángulo de la diagonal (°)', t: 'range', min: -85, max: 85, step: 5, d: 45, show: p => p.ori === 'diagonal' },
+    { k: 'ladeo', n: 'Inclinar hacia delante / atrás (°)', t: 'range', min: -90, max: 90, step: 5, d: 0 },
     { k: 'montaje', n: 'Anclaje', t: 'sel', o: [['suelo', 'Suelo (o encima de lo que haya)'], ['techo', 'Colgada del techo'], ['pared', 'En la pared más cercana'], ['truss', 'En una estructura truss']], d: 'suelo' },
     { k: 'len', n: 'Largo (m)', t: 'range', min: 0.5, max: 20, step: 0.5, d: 2 },
     { k: 'ancho', n: 'Ancho de la luz (m)', t: 'range', min: 0.02, max: 1, step: 0.01, d: 0.05 },
@@ -277,15 +279,16 @@ def('ledbar', {
     mesh(new THREE.BoxGeometry(L, W + 0.02, T), M.dark, bar, 0, 0, 0);
     mesh(new THREE.PlaneGeometry(L, W), mat, bar, 0, 0, T / 2 + 0.003, false);
     if (it.p.doble === 'si') { const b2 = mesh(new THREE.PlaneGeometry(L, W), mat, bar, 0, 0, -T / 2 - 0.003, false); b2.rotation.y = Math.PI; }
-    const hold = new THREE.Group(); g.add(hold); hold.add(bar);
+    const hold = new THREE.Group(), piv = new THREE.Group(); g.add(hold); hold.add(piv); piv.add(bar); piv.rotation.x = (it.p.ladeo || 0) * DEG;
+    const dA = (it.p.diag != null ? it.p.diag : 45) * DEG, dS = Math.abs(Math.sin(dA));
     const Hh = mnt === 'truss' ? 0 : (it.p.h != null ? it.p.h : 1.5);
     if (ori === 'vertical') { bar.rotation.z = Math.PI / 2; bar.position.y = L / 2; }
-    else if (ori === 'diagonal') { bar.rotation.z = Math.PI / 4; bar.position.y = L * 0.36; }
+    else if (ori === 'diagonal') { bar.rotation.z = dA; bar.position.y = dS * L / 2 + W; }
     else if (ori === 'plano') { bar.rotation.x = mnt === 'techo' ? Math.PI / 2 : -Math.PI / 2; bar.position.y = T / 2; }
     else bar.position.y = (W + 0.02) / 2;
     if (mnt === 'techo') {
-      const top = ctx.interior ? ctx.ceil : Math.max(Hh + 1, 8), y = Math.min(Hh, top - 0.3 - (ori === 'vertical' ? L : ori === 'diagonal' ? L * 0.72 : W));
-      hold.position.y = y; const hb = new THREE.Box3().setFromObject(bar), yTop = y + hb.max.y, gb = new GB();
+      const top = ctx.interior ? ctx.ceil : Math.max(Hh + 1, 8), y = Math.min(Hh, top - 0.3 - (ori === 'vertical' ? L : ori === 'diagonal' ? dS * L + W * 2 : W));
+      hold.position.y = y; const hb = new THREE.Box3().setFromObject(piv), yTop = y + hb.max.y, gb = new GB();
       for (const x of ori === 'vertical' ? [0] : [-L * 0.4, L * 0.4]) gb.cyl(new V3(x, yTop, 0), new V3(x, top, 0), 0.008, 4);
       mesh(gb.build(), M.dark, g);
     } else if (mnt === 'pared' && typeof Club !== 'undefined' && Club.areaObjs) {

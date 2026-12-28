@@ -107,6 +107,7 @@ const UI = {
     }, 'ic'); tb.title = 'Movimiento de los truss colgados';
     this.tbBtn = tb;
     const sy = this.btn(fx, '🎛️', () => this.syncPanel(), 'ic'); sy.title = 'Sincronizar toda la producción'; this.syBtn = sy;
+    const pr = this.btn(fx, '🎬', () => this.productions(), 'ic'); pr.title = 'Producciones de un toque';
     // categorías
     const cats = this.catsEl = el('div', null, null, hud); cats.id = 'cats';
     this.catBtns = {};
@@ -296,6 +297,28 @@ const UI = {
     draw();
     const a = D.querySelector('.acts'); this.btn(a, 'Cerrar', () => m.close());
   },
+  // monta de golpe una producción completa en la sala elegida (se puede deshacer con ↶)
+  productions() {
+    const areas = Club.data.areas; if (!areas.length) return this.toast('Primero crea una sala');
+    let a = App.selArea || Club.areaAt(Cam.target.x, Cam.target.z) || areas.find(q => q.type === 'interior') || areas[0];
+    const m = this.modal(`<h2>🎬 Producciones de un toque</h2><p style="opacity:.8;margin:0 0 6px">Se monta en el centro de la sala. Luego puedes tocar cada cosa para cambiarla, y ↶ lo deshace todo de una vez.</p>
+      <div class="pr-areas" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:6px"></div><div class="pr-list" style="display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow-y:auto"></div><div class="acts"></div>`, 'wide');
+    const D = m.d, ar = D.querySelector('.pr-areas'), list = D.querySelector('.pr-list');
+    const drawAreas = () => { ar.innerHTML = ''; for (const q of areas) this.btn(ar, (q.type === 'interior' ? '🏠 ' : '🌴 ') + esc(q.name || 'Sala'), () => { a = q; drawAreas(); }, 'sm' + (q === a ? ' on' : '')).style.whiteSpace = 'nowrap'; };
+    drawAreas();
+    for (const P of PRODUCCIONES) {
+      const b = this.btn(list, `<b>${P.icon} ${P.name}</b><br><span style="opacity:.75;font-size:13px">${P.desc}</span>`, () => {
+        m.close(); App.pushUndo(); App._noUndo = true; let n = 0;
+        const cx = a.x + a.w / 2, cz = a.z + a.d / 2, S = Math.min(a.w, a.d);
+        const add = (type, x, z, rot, p) => { if (!ITEMS[type]) return; x = clamp(x, a.x + 0.8, a.x + a.w - 0.8); z = clamp(z, a.z + 0.8, a.z + a.d - 0.8); try { Club.addItem(type, Math.round(x * 2) / 2, Math.round(z * 2) / 2, (rot || 0) * DEG, p); n++; } catch (e) { console.warn(e); } };
+        try { P.make(a, add, cx, cz, S); } finally { App._noUndo = false; }
+        this.toast('🎬 ' + P.name + ' montada en ' + esc(a.name || 'la sala') + ' (' + n + ' elementos)');
+        if (!Show.party) Show.setParty(true); this.refreshTop && this.refreshTop();
+      });
+      b.style.textAlign = 'left'; b.style.padding = '10px 12px';
+    }
+    this.btn(D.querySelector('.acts'), 'Cerrar', () => m.close());
+  },
   gameMenu() {
     const m = this.modal('<h2>☰ Menú</h2><div class="opts" style="flex-direction:column"></div>');
     const c = m.d.querySelector('.opts');
@@ -304,6 +327,7 @@ const UI = {
     it('📄 Guardar como copia nueva', () => { App.slot = Saves.newSlot(); App.save(); });
     it('📂 Cargar partida', () => this.loadMenu());
     it('📋 Todo lo instalado (inventario)', () => this.inventory());
+    it('🎬 Producciones de luces de un toque', () => this.productions());
     it('✏️ Cambiar nombre del club', () => this.renameClub());
     it('📐 Ampliar parcela', () => this.resizeLot());
     it('⚙️ Ajustes', () => this.settings());

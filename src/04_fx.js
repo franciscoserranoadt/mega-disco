@@ -40,7 +40,7 @@ void main(){
   a += smoothstep(0.06, 0.0, vL) * e * intensity * 2.0;
   gl_FragColor = vec4(color * a, 1.0);
 }`;
-const _bq = new THREE.Quaternion(), _down = new V3(0, -1, 0), _bv = new V3(), _bv2 = new V3();
+const _WH = new THREE.Color(1, 1, 1), _bq = new THREE.Quaternion(), _down = new V3(0, -1, 0), _bv = new V3(), _bv2 = new V3();
 // distancia hasta el suelo real (baja también al fondo de las pistas hundidas)
 function floorT(o, d, fy, off) {
   if (d.y >= -0.01) return 1e9;
@@ -60,12 +60,24 @@ class Beam {
       this.spotMat = new THREE.ShaderMaterial({ uniforms: { color: { value: new THREE.Color() }, gobo: { value: 0 }, time: { value: 0 } }, vertexShader: SCREEN_VERT, fragmentShader: SPOT_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -2 });
       this.spot = new THREE.Mesh(SPOT_GEO, this.spotMat); this.spot.renderOrder = 4; FX.root.add(this.spot);
     }
+    // destello de lente cuando el haz apunta a la cámara
+    if (opt.flare !== false && QN() >= 1) { this.fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: Tex.get('flare'), color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); this.fl.renderOrder = 6; this.fl.visible = false; FX.root.add(this.fl); }
     this.floorY = 0;
   }
   // origen y dirección en el mundo; box: límites {x0,x1,z0,z1,h} o null
   set(o, dir, color, inten, haze, box, floorY) {
     const m = this.mesh;
-    if (inten <= 0.002) { m.visible = false; if (this.spot) this.spot.visible = false; return; }
+    if (inten <= 0.002) { m.visible = false; if (this.spot) this.spot.visible = false; if (this.fl) this.fl.visible = false; return; }
+    if (this.fl) {
+      const cp = World.camera.position; _bv.copy(cp).sub(o); const dc = _bv.length(); _bv.multiplyScalar(1 / (dc || 1));
+      const cosA = dir.dot(_bv), lim = Math.cos(Math.min(0.5, Math.atan(this.spread) * 1.6 + 0.06));
+      if (cosA > lim && dc > 1) {
+        const f = Math.pow((cosA - lim) / (1 - lim), 2), k = f * Math.min(2, inten) * (0.6 + 0.4 * Math.min(1.5, haze));
+        this.fl.visible = k > 0.02; this.fl.position.copy(o).addScaledVector(_bv, 0.35);
+        const sc = dc * (0.05 + 0.1 * f) * (0.6 + this.spread * 8); this.fl.scale.set(sc, sc, 1);
+        this.fl.material.color.copy(color).lerp(_WH, 0.35 * f).multiplyScalar(k * 1.6);
+      } else this.fl.visible = false;
+    }
     m.visible = true;
     let L = this.maxLen;
     const fy = floorY != null ? floorY : 0;
@@ -92,8 +104,8 @@ class Beam {
     }
     this.len = L;
   }
-  hide() { this.mesh.visible = false; if (this.spot) this.spot.visible = false; }
-  dispose() { FX.root.remove(this.mesh); this.mat.dispose(); if (this.spot) { FX.root.remove(this.spot); this.spotMat.dispose(); } }
+  hide() { this.mesh.visible = false; if (this.spot) this.spot.visible = false; if (this.fl) this.fl.visible = false; }
+  dispose() { FX.root.remove(this.mesh); this.mat.dispose(); if (this.spot) { FX.root.remove(this.spot); this.spotMat.dispose(); } if (this.fl) { FX.root.remove(this.fl); this.fl.material.dispose(); } }
 }
 const SPOT_GEO = new THREE.PlaneGeometry(2, 2);
 // mancha de luz en el suelo con el mismo dibujo (gobo) que el haz

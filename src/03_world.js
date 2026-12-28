@@ -131,14 +131,16 @@ class Post {
         gl_FragColor = vec4(c/16.0, 1.0); }`
     });
     this.comp = new THREE.ShaderMaterial({
-      uniforms: { tex: { value: null }, bloom: { value: null }, strength: { value: 0.35 }, exposure: { value: 1.0 }, vig: { value: 0.32 }, flash: { value: 0 } }, vertexShader: V, depthTest: false, depthWrite: false,
-      fragmentShader: `uniform sampler2D tex, bloom; uniform float strength, exposure, vig, flash; varying vec2 vUv;
+      uniforms: { tex: { value: null }, bloom: { value: null }, strength: { value: 0.35 }, streak: { value: QN() >= 2 ? 0.22 : QN() >= 1 ? 0.12 : 0 }, exposure: { value: 1.0 }, vig: { value: 0.32 }, flash: { value: 0 } }, vertexShader: V, depthTest: false, depthWrite: false,
+      fragmentShader: `uniform sampler2D tex, bloom; uniform float strength, streak, exposure, vig, flash; varying vec2 vUv;
       vec3 aces(vec3 x){ x *= 0.6; return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
       void main(){ vec2 q0 = vUv - 0.5; float e2 = dot(q0, q0);
         vec2 ca = q0 * e2 * 0.012;
         vec3 c0 = vec3(texture2D(tex, vUv + ca).r, texture2D(tex, vUv).g, texture2D(tex, vUv - ca).b), b0 = texture2D(bloom, vUv).rgb;
         if (!(c0.r == c0.r && c0.g == c0.g && c0.b == c0.b)) c0 = vec3(0.0); if (!(b0.r == b0.r && b0.g == b0.g && b0.b == b0.b)) b0 = vec3(0.0);
         vec3 c = max(c0, vec3(0.0)) + max(b0, vec3(0.0)) * strength;
+        if (streak > 0.0) { vec3 sk = vec3(0.0); for (int i = 1; i <= 6; i++) { float o = float(i) * 0.018; sk += (texture2D(bloom, vUv + vec2(o, 0.0)).rgb + texture2D(bloom, vUv - vec2(o, 0.0)).rgb) * (1.0 - float(i) / 7.0); }
+          if (sk.r == sk.r && sk.g == sk.g && sk.b == sk.b) c += max(sk, vec3(0.0)) * vec3(0.55, 0.75, 1.0) * streak * 0.25; }
         c = aces(c * exposure);
         float lum = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(lum), c, 1.12);
         c = c * c * (3.0 - 2.0 * c) * 0.25 + c * 0.75;
@@ -274,6 +276,18 @@ const Tex = {
   stone() { return this.canvas(512, 512, (x, w, h) => { x.fillStyle = '#ece6da'; x.fillRect(0, 0, w, h); this.noiseFill(x, w, h, 40000, 0.07, 14); const r = rng(3); for (let i = 0; i < 40; i++) { x.fillStyle = `rgba(150,130,100,${r() * 0.08})`; x.beginPath(); x.arc(r() * w, r() * h, 10 + r() * 50, 0, TAU); x.fill(); } }); },
   panel() { return this.canvas(256, 256, (x, w, h) => { x.fillStyle = '#111116'; x.fillRect(0, 0, w, h); x.fillStyle = '#1d1d26'; for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) x.fillRect(i * 64 + 3, j * 128 + 3, 58, 122); }); },
   asphalt() { return this.canvas(512, 512, (x, w, h) => { x.fillStyle = '#1e1f22'; x.fillRect(0, 0, w, h); this.noiseFill(x, w, h, 30000, 0.05, 31); }); },
+  // destello de lente: núcleo, estrella de 6 puntas y raya horizontal (como en las fotos de festivales)
+  flare() {
+    const t = this.canvas(256, 256, (x, w, h) => {
+      x.globalCompositeOperation = 'lighter';
+      let g = x.createRadialGradient(128, 128, 0, 128, 128, 128); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.08, 'rgba(255,255,255,0.8)'); g.addColorStop(0.3, 'rgba(255,255,255,0.18)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g; x.fillRect(0, 0, w, h);
+      const ray = (a, len, th, al) => { x.save(); x.translate(128, 128); x.rotate(a); const lg = x.createLinearGradient(-len, 0, len, 0); lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(0.5, `rgba(255,255,255,${al})`); lg.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = lg; x.beginPath(); x.moveTo(-len, 0); x.lineTo(0, -th); x.lineTo(len, 0); x.lineTo(0, th); x.closePath(); x.fill(); x.restore(); };
+      ray(0, 128, 3.5, 0.9);
+      for (let i = 1; i < 6; i++) ray(i * Math.PI / 6 * (i % 2 ? 1 : 1) + 0.2, 70 + (i % 2) * 30, 2, 0.45);
+    });
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;
+  },
   glow() {
     const t = this.canvas(64, 64, (x, w, h) => {
       const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
