@@ -1,6 +1,6 @@
 /* ===================== Efectos: haces de luz, láseres, partículas, fuegos ===================== */
 const FX = {
-  root: null,
+  root: null, gi: { r: 0, g: 0, b: 0, w: 0, focus: null },
   init(scene) {
     this.root = new THREE.Group(); scene.add(this.root);
     const q = QN();
@@ -23,7 +23,7 @@ const FX = {
 const BEAM_GEO = (() => { const g = new THREE.CylinderGeometry(0.05, 1, 1, 22, 10, true); g.translate(0, -0.5, 0); return g; })();
 const BEAM_VERT = `varying float vL; varying vec3 vN; varying vec3 vV; varying vec3 vW; varying float vA;
 void main(){ vL = -position.y; vA = uv.x; vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; vec4 mv = viewMatrix*w; vV = -mv.xyz; vN = normalize(mat3(modelMatrix)*normal); vN = normalize((viewMatrix*vec4(vN,0.0)).xyz); gl_Position = projectionMatrix*mv; }`;
-const BEAM_FRAG = NOISE_GLSL + `uniform vec3 color; uniform float intensity; uniform float haze; uniform float time; uniform float soft; uniform float gobo;
+const BEAM_FRAG = NOISE_GLSL + `uniform vec3 color; uniform float intensity; uniform float haze; uniform float time; uniform float soft; uniform float gobo; uniform float dust;
 varying float vL; varying vec3 vN; varying vec3 vV; varying vec3 vW; varying float vA;
 void main(){
   float e = abs(dot(normalize(vN), normalize(vV)));
@@ -38,6 +38,11 @@ void main(){
   else if (G == 5) gm = 0.3 + 1.1 * vnoise(vec2(vA * 14.0, vL * 7.0 - time * 1.5));
   float a = e * along * mix(1.0, n, 0.75) * intensity * haze * gm;
   a += smoothstep(0.06, 0.0, vL) * e * intensity * 2.0;
+  if (dust > 0.0) {   // motas de polvo/humo que flotan dentro del haz
+    vec3 dp = vW * 4.0 + vec3(time * 0.07, -time * 0.16, time * 0.05); vec3 ci = floor(dp); vec3 fr = fract(dp) - 0.5;
+    float hh = fract(sin(dot(ci, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    a += step(0.9, hh) * smoothstep(0.2, 0.0, length(fr)) * (0.6 + 0.4 * sin(time * 3.0 + hh * 60.0)) * e * along * intensity * haze * 2.2 * dust;
+  }
   gl_FragColor = vec4(color * a, 1.0);
 }`;
 const _WH = new THREE.Color(1, 1, 1), _bq = new THREE.Quaternion(), _down = new V3(0, -1, 0), _bv = new V3(), _bv2 = new V3();
@@ -53,7 +58,7 @@ class Beam {
   constructor(opt) {
     opt = opt || {};
     this.spread = opt.spread || 0.03; this.maxLen = opt.maxLen || 30;
-    this.k = 1; this.mat = new THREE.ShaderMaterial({ uniforms: { color: { value: new THREE.Color(1, 1, 1) }, intensity: { value: 1 }, haze: { value: 1 }, time: { value: 0 }, soft: { value: opt.soft || 1.6 }, gobo: { value: 0 } }, vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+    this.k = 1; this.mat = new THREE.ShaderMaterial({ uniforms: { color: { value: new THREE.Color(1, 1, 1) }, intensity: { value: 1 }, haze: { value: 1 }, time: { value: 0 }, soft: { value: opt.soft || 1.6 }, gobo: { value: 0 }, dust: { value: QN() >= 2 ? 1 : 0 } }, vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
     this.mesh = new THREE.Mesh(BEAM_GEO, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
     FX.root.add(this.mesh);
     if (opt.floor !== false) {
@@ -68,6 +73,7 @@ class Beam {
   set(o, dir, color, inten, haze, box, floorY) {
     const m = this.mesh;
     if (inten <= 0.002) { m.visible = false; if (this.spot) this.spot.visible = false; if (this.fl) this.fl.visible = false; return; }
+    const G = FX.gi; if (G && G.focus) { const w = Math.min(2, inten) / (1 + o.distanceToSquared(G.focus) / 250); G.r += color.r * w; G.g += color.g * w; G.b += color.b * w; G.w += w; }
     if (this.fl && Settings.flares === 'no') this.fl.visible = false;
     else if (this.fl) {
       const cp = World.camera.position; _bv.copy(cp).sub(o); const dc = _bv.length(); _bv.multiplyScalar(1 / (dc || 1));

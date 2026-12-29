@@ -80943,7 +80943,7 @@ const Store = {
 };
 function vibrate(ms) { try { if (Settings.vibra) window.Android && window.Android.vibrate(ms | 0); } catch (e) { } }
 
-const Settings = Object.assign({ quality: 'alta', music: 0.8, sfx: 0.8, vibra: true, fps: false, crowd: 1, flares: 'si' }, Store.get('settings', {}));
+const Settings = Object.assign({ quality: 'alta', music: 0.8, sfx: 0.8, vibra: true, fps: false, crowd: 1, flares: 'si', gi: 'si', pbr: 'si', clouds: 'si' }, Store.get('settings', {}));
 function saveSettings() { Store.set('settings', Settings); }
 const Q = () => Settings.quality; // baja | media | alta | ultra
 const QN = () => ({ baja: 0, media: 1, alta: 2, ultra: 3 })[Settings.quality] || 2;
@@ -81553,7 +81553,7 @@ class Post {
       void main(){ vec3 c = texture2D(tex, vUv + texel*vec2(-1.,-1.)).rgb + texture2D(tex, vUv + texel*vec2(1.,-1.)).rgb + texture2D(tex, vUv + texel*vec2(-1.,1.)).rgb + texture2D(tex, vUv + texel*vec2(1.,1.)).rgb;
         c *= 0.25; c += texture2D(tex, vUv).rgb; c *= 0.5;
         if (!(c.r == c.r && c.g == c.g && c.b == c.b) || c.r > 1e4 || c.g > 1e4 || c.b > 1e4) c = vec3(0.0); c = max(c, vec3(0.0));   // un píxel NaN no ensucia toda la pantalla
-        if (thr > 0.0) { float l = max(c.r, max(c.g, c.b)); float k = clamp((l - thr) / (l + 0.0001), 0.0, 1.0); c = min(c * k, vec3(40.0)); }
+        if (thr > 0.0) { float l = max(c.r, max(c.g, c.b)); float k = clamp((l - thr) / (l + 0.0001), 0.0, 1.0); k *= k * (3.0 - 2.0 * k); c = min(c * k, vec3(40.0)); c /= 1.0 + 0.08 * max(c.r, max(c.g, c.b)); }
         gl_FragColor = vec4(c, 1.0); }`
     });
     this.up = new THREE.ShaderMaterial({
@@ -81697,6 +81697,25 @@ const Tex = {
     return t;
   },
   get(k) { if (!this.cache[k]) this.cache[k] = this[k](); return this.cache[k]; },
+  // normal map + mapa de rugosidad a partir del brillo de la textura (las juntas y grietas quedan hundidas y más mates)
+  pbrCache: new Map(),
+  pbrMaps(src) {
+    let e = this.pbrCache.get(src); if (e) return e;
+    const w = src.width, h = src.height, d = src.getContext('2d').getImageData(0, 0, w, h).data, L = new Float32Array(w * h);
+    let mean = 0; for (let i = 0; i < w * h; i++) { L[i] = (d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114) / 255; mean += L[i]; } mean /= w * h;
+    const mk = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); return { c, x, im: x.createImageData(w, h) }; };
+    const N = mk(), R = mk(), nd = N.im.data, rd = R.im.data, at = (x, y) => L[((y + h) % h) * w + ((x + w) % w)];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const dx = (at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1)) - (at(x - 1, y - 1) + 2 * at(x - 1, y) + at(x - 1, y + 1));
+      const dy = (at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1)) - (at(x - 1, y - 1) + 2 * at(x, y - 1) + at(x + 1, y - 1));
+      let nx = -dx * 2.2, ny = dy * 2.2, nz = 1; const il = 1 / Math.hypot(nx, ny, nz); nx *= il; ny *= il; nz *= il;
+      const i = (y * w + x) * 4; nd[i] = (nx * 0.5 + 0.5) * 255; nd[i + 1] = (ny * 0.5 + 0.5) * 255; nd[i + 2] = (nz * 0.5 + 0.5) * 255; nd[i + 3] = 255;
+      const r = Math.min(1, Math.max(0.35, 0.78 + (mean - L[y * w + x]) * 1.3)) * 255; rd[i] = rd[i + 1] = rd[i + 2] = r; rd[i + 3] = 255;
+    }
+    N.x.putImageData(N.im, 0, 0); R.x.putImageData(R.im, 0, 0);
+    const tx = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
+    e = { n: tx(N.c), r: tx(R.c) }; this.pbrCache.set(src, e); return e;
+  },
   noiseFill(x, w, h, n, a, seed) { const r = rng(seed || 5); for (let i = 0; i < n; i++) { x.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,255,255'},${r() * a})`; x.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); } },
   wood() { return this.canvas(512, 512, (x, w, h) => { const r = rng(11); for (let j = 0; j < 16; j++) { const l = 0.75 + r() * 0.3; x.fillStyle = `rgb(${120 * l | 0},${78 * l | 0},${46 * l | 0})`; x.fillRect(0, j * 32, w, 31); for (let k = 0; k < 60; k++) { x.fillStyle = `rgba(50,28,12,${r() * 0.25})`; x.fillRect(r() * w, j * 32 + r() * 31, 30 + r() * 120, 1); } x.fillStyle = 'rgba(20,10,5,0.8)'; x.fillRect(0, j * 32 + 31, w, 1); const o = r() * w; x.fillRect(o, j * 32, 1, 31); } }); },
   marble() { return this.canvas(512, 512, (x, w, h) => { x.fillStyle = '#0d0d12'; x.fillRect(0, 0, w, h); const r = rng(4); x.strokeStyle = 'rgba(200,190,220,0.12)'; for (let i = 0; i < 40; i++) { x.lineWidth = 0.5 + r() * 2; x.beginPath(); let px = r() * w, py = r() * h; x.moveTo(px, py); for (let k = 0; k < 12; k++) { px += (r() - 0.4) * 50; py += (r() - 0.5) * 50; x.lineTo(px, py); } x.stroke(); } x.fillStyle = 'rgba(255,255,255,0.05)'; for (let j = 0; j < 4; j++) { x.fillRect(0, j * 128, w, 1); x.fillRect(j * 128, 0, 1, h); } }); },
@@ -81752,6 +81771,18 @@ const Tex = {
   }
 };
 
+// añade relieve (normal map) y rugosidad variable a un material con textura procedural
+function pbrize(mat, k, rough) {
+  if (!mat || !mat.isMeshStandardMaterial || !mat.map || !mat.map.image || !mat.map.image.getContext || QN() < 1 || Settings.pbr === 'no') return mat;
+  try {
+    const P = Tex.pbrMaps(mat.map.image), cp = (t) => { const c = t.clone(); c.repeat.copy(mat.map.repeat); c.offset.copy(mat.map.offset); c.needsUpdate = true; return c; };
+    mat.normalMap = cp(P.n); mat.normalScale.set(k, k);
+    if (rough !== false) mat.roughnessMap = cp(P.r);
+    mat.needsUpdate = true;
+  } catch (e) { }
+  return mat;
+}
+
 /* --- Shaders comunes --- */
 const NOISE_GLSL = `
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
@@ -81779,12 +81810,42 @@ void main(){
   vec3 moon = normalize(vec3(-0.5, 0.42, -0.75)); float md = max(dot(d, moon), 0.0);
   col += night * (vec3(0.95,0.95,1.0) * smoothstep(0.99935, 0.9995, md) * 5.0 + vec3(0.25,0.3,0.5)*pow(md, 40.0)*0.5);
   // nubes
+  #ifdef VCLOUDS
+  if (y > 0.015) {
+    // capa de nubes entre 1200 y 2200 m: se recorre el rayo y se acumula densidad con luz del sol/luna
+    float t0 = 1200.0 / y, t1 = min(2200.0 / y, 20000.0), dt = (t1 - t0) / float(VCLOUDS);
+    vec2 wind = vec2(time * 3.0, time * 1.2);
+    vec3 sunL = normalize(mix(sunDir, vec3(-0.5, 0.42, -0.75), night));
+    vec3 lit = mix(mix(vec3(1.0, 0.97, 0.92), vec3(1.0, 0.6, 0.42), dusk), vec3(0.16, 0.17, 0.26), night);
+    vec3 shd = mix(mix(vec3(0.42, 0.48, 0.6), vec3(0.35, 0.2, 0.3), dusk), vec3(0.03, 0.025, 0.06), night);
+    vec3 under = night * vec3(0.22, 0.1, 0.25);   // la ciudad ilumina las nubes por debajo
+    float T = 1.0; vec3 acc = vec3(0.0); float jit = hash(vDir.xz * 91.7 + time) * dt;
+    for (int i = 0; i < VCLOUDS; i++) {
+      float tt = t0 + jit + dt * float(i); vec3 p = d * tt; float hh = (p.y - 1200.0) / 1000.0;
+      vec2 q = p.xz * 0.00045 + wind * 0.00045;
+      float shape = 4.0 * hh * (1.0 - hh);
+      float den = smoothstep(0.5, 0.8, fbm(q) + 0.12 * vnoise(q * 6.0 + hh * 3.0)) * shape;
+      if (den > 0.01) {
+        vec2 qs = (p.xz + sunL.xz * 180.0) * 0.00045 + wind * 0.00045;
+        float ds = smoothstep(0.5, 0.8, fbm(qs)) * shape;
+        float light = exp(-ds * 2.5);
+        vec3 c = mix(shd, lit, light) + under * (1.0 - hh) + (1.0 - night) * vec3(1.0, 0.8, 0.6) * pow(sd, 8.0) * light * 0.6;
+        float a = 1.0 - exp(-den * dt * 0.0045);
+        acc += T * a * c; T *= 1.0 - a;
+        if (T < 0.04) break;
+      }
+    }
+    float fade = smoothstep(0.015, 0.12, y);
+    col = mix(col, col * T + acc, fade);
+  }
+  #else
   if (y > 0.0) {
     vec2 uv = d.xz / (y + 0.12) * 0.8 + vec2(time*0.004, time*0.002);
     float c = smoothstep(0.52, 0.85, fbm(uv * 1.5)) * smoothstep(0.0, 0.25, y);
     vec3 cc = mix(mix(vec3(0.95), vec3(1.0,0.55,0.4), dusk), vec3(0.04,0.04,0.08), night);
     col = mix(col, cc, c * 0.8);
   }
+  #endif
   // resplandor de ciudad en el horizonte
   col += night * vec3(0.25,0.12,0.3) * pow(1.0 - clamp(abs(y)*3.0,0.0,1.0), 3.0) * 0.5;
   col = mix(col, mix(mix(vec3(0.35,0.4,0.45), vec3(0.3,0.15,0.15), dusk), vec3(0.01,0.01,0.02), night), smoothstep(0.0, -0.05, y));
@@ -81829,7 +81890,7 @@ const World = {
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;
     r.outputColorSpace = THREE.SRGBColorSpace;
     this.post = q === 'baja' ? null : new Post(r, true);
-    this.mirror = (q === 'alta' || q === 'ultra') && Settings.refl !== false ? new Mirror(r, q === 'ultra' ? 0.6 : 0.42) : null;
+    this.mirror = q !== 'baja' && Settings.refl !== false ? new Mirror(r, q === 'ultra' ? 0.6 : q === 'alta' ? 0.42 : 0.28) : null;
     const s = this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 5000);
     s.fog = new THREE.Fog(0x05040c, 200, 1500);
@@ -81838,7 +81899,10 @@ const World = {
     sun.castShadow = r.shadowMap.enabled;
     const sz = q === 'ultra' ? 4096 : 2048; sun.shadow.mapSize.set(sz, sz);
     const sc = sun.shadow.camera; sc.left = -80; sc.right = 80; sc.top = 80; sc.bottom = -80; sc.near = 10; sc.far = 600;
-    sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04;
+    sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04; sun.shadow.radius = q === 'ultra' ? 4 : 3;   // bordes de sombra suaves
+    this.shadowHalf = 80;
+    // iluminación global aproximada: el color de las luces del show rebota en paredes, suelo y público
+    this.gi = new THREE.HemisphereLight(0x000000, 0x000000, 0); this.giCol = new THREE.Color(); this.giT = new THREE.Color(); s.add(this.gi);
     s.add(sun); s.add(sun.target);
     this.sunDir = new V3(0.5, 0.5, 0.3).normalize();
     // reserva fija de luces puntuales (no cambia el nº de luces: no recompila shaders)
@@ -81846,7 +81910,7 @@ const World = {
     const NL = q === 'baja' ? 4 : q === 'media' ? 6 : 10;
     for (let i = 0; i < NL; i++) { const l = new THREE.PointLight(0xffffff, 0, 30, 1.6); l.position.set(0, -50, 0); s.add(l); this.pool.push({ l, used: false }); }
     // cielo
-    this.skyMat = new THREE.ShaderMaterial({ uniforms: { sunDir: { value: this.sunDir }, night: { value: 1 }, dusk: { value: 0 }, time: { value: 0 } }, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false });
+    this.skyMat = new THREE.ShaderMaterial({ uniforms: { sunDir: { value: this.sunDir }, night: { value: 1 }, dusk: { value: 0 }, time: { value: 0 } }, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false, defines: QN() >= 2 && Settings.clouds !== 'no' ? { VCLOUDS: QN() >= 3 ? 18 : 10 } : {} });
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 48, 24), this.skyMat);
     this.sky.renderOrder = -10; this.sky.frustumCulled = false; s.add(this.sky);
     this.pmrem = new THREE.PMREMGenerator(r);
@@ -81894,7 +81958,7 @@ const World = {
     const s = this.scene;
     const at = Tex.asphalt(); at.repeat.set(120, 120);
     const g = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshStandardMaterial({ map: at, color: 0x8a8a90, roughness: 0.92 }));
-    g.rotation.x = -Math.PI / 2; g.position.y = -0.03; this.groundMat = g.material; g.receiveShadow = true; s.add(g); this.groundMesh = g;
+    pbrize(g.material, 0.8); g.rotation.x = -Math.PI / 2; g.position.y = -0.03; this.groundMat = g.material; g.receiveShadow = true; s.add(g); this.groundMesh = g;
     // mar al norte (z negativo)
     this.seaMat = new THREE.ShaderMaterial({ uniforms: { time: { value: 0 }, sunDir: { value: this.sunDir }, night: { value: 1 }, dusk: { value: 0 }, deep: { value: new THREE.Color(0x01070c) }, glowC: { value: new THREE.Color(0x000000) }, glow: { value: 0 }, scale: { value: 0.05 } }, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, fog: false });
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(6000, 2600), this.seaMat); sea.rotation.x = -Math.PI / 2; sea.position.set(0, -0.6, -1480); s.add(sea);
@@ -81983,6 +82047,18 @@ const World = {
       const fx = Math.round(focus.x / step) * step, fz = Math.round(focus.z / step) * step;
       sun.target.position.set(fx, 0, fz);
       sun.position.copy(sun.target.position).addScaledVector(this.sunDir, 300);
+      // la zona de sombras se ajusta al zoom: más nítidas de cerca
+      const want = clamp(this.camera.position.distanceTo(focus) * 1.1, 28, 90);
+      if (Math.abs(want - this.shadowHalf) > this.shadowHalf * 0.15) { this.shadowHalf = want; const sc = sun.shadow.camera; sc.left = sc.bottom = -want; sc.right = sc.top = want; sc.updateProjectionMatrix(); }
+    }
+    // rebote de luz (GI aproximada) a partir de los haces que hay cerca de la cámara
+    if (typeof FX !== 'undefined' && FX.gi) {
+      const G = FX.gi, on = QN() >= 1 && Settings.gi !== 'no';
+      if (on && G.w > 0.0001) this.giT.setRGB(G.r / G.w, G.g / G.w, G.b / G.w).multiplyScalar(Math.min(1, G.w / 5)); else this.giT.setRGB(0, 0, 0);
+      this.giCol.lerp(this.giT, Math.min(1, dt * 3));
+      const k = this.nightF ? 0.6 : 0.2;
+      this.gi.color.copy(this.giCol).multiplyScalar(0.7); this.gi.groundColor.copy(this.giCol); this.gi.intensity = on ? k : 0;
+      G.r = G.g = G.b = G.w = 0; G.focus = focus || null;
     }
     this.sky.position.copy(this.camera.position);
   },
@@ -81995,7 +82071,7 @@ const World = {
 
 /* ===================== Efectos: haces de luz, láseres, partículas, fuegos ===================== */
 const FX = {
-  root: null,
+  root: null, gi: { r: 0, g: 0, b: 0, w: 0, focus: null },
   init(scene) {
     this.root = new THREE.Group(); scene.add(this.root);
     const q = QN();
@@ -82018,7 +82094,7 @@ const FX = {
 const BEAM_GEO = (() => { const g = new THREE.CylinderGeometry(0.05, 1, 1, 22, 10, true); g.translate(0, -0.5, 0); return g; })();
 const BEAM_VERT = `varying float vL; varying vec3 vN; varying vec3 vV; varying vec3 vW; varying float vA;
 void main(){ vL = -position.y; vA = uv.x; vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; vec4 mv = viewMatrix*w; vV = -mv.xyz; vN = normalize(mat3(modelMatrix)*normal); vN = normalize((viewMatrix*vec4(vN,0.0)).xyz); gl_Position = projectionMatrix*mv; }`;
-const BEAM_FRAG = NOISE_GLSL + `uniform vec3 color; uniform float intensity; uniform float haze; uniform float time; uniform float soft; uniform float gobo;
+const BEAM_FRAG = NOISE_GLSL + `uniform vec3 color; uniform float intensity; uniform float haze; uniform float time; uniform float soft; uniform float gobo; uniform float dust;
 varying float vL; varying vec3 vN; varying vec3 vV; varying vec3 vW; varying float vA;
 void main(){
   float e = abs(dot(normalize(vN), normalize(vV)));
@@ -82033,6 +82109,11 @@ void main(){
   else if (G == 5) gm = 0.3 + 1.1 * vnoise(vec2(vA * 14.0, vL * 7.0 - time * 1.5));
   float a = e * along * mix(1.0, n, 0.75) * intensity * haze * gm;
   a += smoothstep(0.06, 0.0, vL) * e * intensity * 2.0;
+  if (dust > 0.0) {   // motas de polvo/humo que flotan dentro del haz
+    vec3 dp = vW * 4.0 + vec3(time * 0.07, -time * 0.16, time * 0.05); vec3 ci = floor(dp); vec3 fr = fract(dp) - 0.5;
+    float hh = fract(sin(dot(ci, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    a += step(0.9, hh) * smoothstep(0.2, 0.0, length(fr)) * (0.6 + 0.4 * sin(time * 3.0 + hh * 60.0)) * e * along * intensity * haze * 2.2 * dust;
+  }
   gl_FragColor = vec4(color * a, 1.0);
 }`;
 const _WH = new THREE.Color(1, 1, 1), _bq = new THREE.Quaternion(), _down = new V3(0, -1, 0), _bv = new V3(), _bv2 = new V3();
@@ -82048,7 +82129,7 @@ class Beam {
   constructor(opt) {
     opt = opt || {};
     this.spread = opt.spread || 0.03; this.maxLen = opt.maxLen || 30;
-    this.k = 1; this.mat = new THREE.ShaderMaterial({ uniforms: { color: { value: new THREE.Color(1, 1, 1) }, intensity: { value: 1 }, haze: { value: 1 }, time: { value: 0 }, soft: { value: opt.soft || 1.6 }, gobo: { value: 0 } }, vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+    this.k = 1; this.mat = new THREE.ShaderMaterial({ uniforms: { color: { value: new THREE.Color(1, 1, 1) }, intensity: { value: 1 }, haze: { value: 1 }, time: { value: 0 }, soft: { value: opt.soft || 1.6 }, gobo: { value: 0 }, dust: { value: QN() >= 2 ? 1 : 0 } }, vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
     this.mesh = new THREE.Mesh(BEAM_GEO, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
     FX.root.add(this.mesh);
     if (opt.floor !== false) {
@@ -82063,6 +82144,7 @@ class Beam {
   set(o, dir, color, inten, haze, box, floorY) {
     const m = this.mesh;
     if (inten <= 0.002) { m.visible = false; if (this.spot) this.spot.visible = false; if (this.fl) this.fl.visible = false; return; }
+    const G = FX.gi; if (G && G.focus) { const w = Math.min(2, inten) / (1 + o.distanceToSquared(G.focus) / 250); G.r += color.r * w; G.g += color.g * w; G.b += color.b * w; G.w += w; }
     if (this.fl && Settings.flares === 'no') this.fl.visible = false;
     else if (this.fl) {
       const cp = World.camera.position; _bv.copy(cp).sub(o); const dc = _bv.length(); _bv.multiplyScalar(1 / (dc || 1));
@@ -82562,6 +82644,7 @@ function initMaterials() {
     rope: std(0x8a0a1a, 0.7, 0), concrete: std(0xffffff, 0.9, 0, { map: Tex.get('concrete') }), sand: std(0xffffff, 1, 0, { map: Tex.get('sand') }),
     rubber: std(0x111111, 0.9, 0), canvas: std(0xf4efe4, 0.9, 0, { side: THREE.DoubleSide }), bottle: std(0x4a7a3a, 0.15, 0.3, { transparent: true, opacity: 0.85 })
   });
+  pbrize(M.wood, 0.6); pbrize(M.stone, 0.9); pbrize(M.concrete, 0.7); pbrize(M.velvet, 0.4, false);
 }
 function glowMat(c, k) { return new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k || 2.5), fog: false }); }
 function mesh(geo, mat, parent, x, y, z, cast) { const m = new THREE.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); if (cast !== false) { m.castShadow = true; m.receiveShadow = true; } if (parent) parent.add(m); return m; }
@@ -85495,6 +85578,169 @@ const PRODUCCIONES = [
   } }
 ];
 
+/* ---------- Modelos 3D propios (Blender → .glb) ---------- */
+// Lector de glTF 2.0 binario (.glb) o .gltf con datos incrustados: mallas, materiales PBR (color, metal, rugosidad,
+// normal map, emisión, transparencia), texturas y jerarquía de nodos. No lee animaciones, huesos ni compresión Draco.
+const GLB = {
+  parse(buf) {
+    const dv = new DataView(buf); let json, bin = null;
+    if (dv.getUint32(0, true) === 0x46546C67) {
+      let off = 12;
+      while (off < buf.byteLength) {
+        const len = dv.getUint32(off, true), type = dv.getUint32(off + 4, true);
+        if (type === 0x4E4F534A) json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, off + 8, len)));
+        else if (type === 0x004E4942) bin = buf.slice(off + 8, off + 8 + len);
+        off += 8 + len;
+      }
+    } else json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf)));
+    if (!json || !json.asset) throw new Error('No es un archivo glTF');
+    if ((json.extensionsRequired || []).some(e => /draco|meshopt|ktx|basisu/i.test(e))) throw new Error('El modelo está comprimido (Draco/Meshopt). En Blender, exporta sin compresión.');
+    const buffers = (json.buffers || []).map((b, i) => {
+      if (b.uri && b.uri.startsWith('data:')) { const s = atob(b.uri.split(',')[1]); const u = new Uint8Array(s.length); for (let k = 0; k < s.length; k++) u[k] = s.charCodeAt(k); return u.buffer; }
+      if (b.uri) throw new Error('El .gltf usa archivos aparte. Exporta en Blender como «glTF Binario (.glb)».');
+      return bin;
+    });
+    const view = (i) => { const v = json.bufferViews[i]; return { buf: buffers[v.buffer], off: v.byteOffset || 0, len: v.byteLength, stride: v.byteStride || 0 }; };
+    const CT = { 5120: [Int8Array, 1], 5121: [Uint8Array, 1], 5122: [Int16Array, 2], 5123: [Uint16Array, 2], 5125: [Uint32Array, 4], 5126: [Float32Array, 4] };
+    const NC = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
+    const accCache = {};
+    const acc = (i) => {
+      if (accCache[i]) return accCache[i];
+      const a = json.accessors[i], [T, bs] = CT[a.componentType], nc = NC[a.type], n = a.count * nc;
+      let arr;
+      if (a.bufferView == null) arr = new T(n);
+      else {
+        const v = view(a.bufferView), off = v.off + (a.byteOffset || 0), es = nc * bs;
+        if (!v.stride || v.stride === es) arr = new T(v.buf.slice(off, off + n * bs));
+        else { arr = new T(n); const src = new DataView(v.buf); const rd = { 5120: 'getInt8', 5121: 'getUint8', 5122: 'getInt16', 5123: 'getUint16', 5125: 'getUint32', 5126: 'getFloat32' }[a.componentType];
+          for (let k = 0; k < a.count; k++) for (let c = 0; c < nc; c++) arr[k * nc + c] = src[rd](off + k * v.stride + c * bs, true); }
+      }
+      let out = arr;
+      if (a.normalized && !(arr instanceof Float32Array)) { const m = { 5120: 127, 5121: 255, 5122: 32767, 5123: 65535 }[a.componentType]; out = new Float32Array(arr.length); for (let k = 0; k < arr.length; k++) out[k] = Math.max(arr[k] / m, -1); }
+      return (accCache[i] = { arr: out, nc, norm: !!a.normalized });
+    };
+    // texturas
+    const texCache = {};
+    const tex = (ti, srgb) => {
+      if (ti == null || !json.textures || !json.textures[ti]) return null;
+      const key = ti + (srgb ? 's' : 'l'); if (texCache[key]) return texCache[key];
+      const t0 = json.textures[ti], img = json.images[t0.source]; if (!img) return null;
+      let url;
+      if (img.bufferView != null) { const v = view(img.bufferView); url = URL.createObjectURL(new Blob([new Uint8Array(v.buf, v.off, v.len)], { type: img.mimeType || 'image/png' })); }
+      else if (img.uri && img.uri.startsWith('data:')) url = img.uri; else return null;
+      const im = new Image(), t = new THREE.Texture(im);
+      im.onload = () => { t.needsUpdate = true; }; im.src = url;
+      t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4;
+      const sm = (json.samplers || [])[t0.sampler] || {}, W = { 33071: THREE.ClampToEdgeWrapping, 33648: THREE.MirroredRepeatWrapping, 10497: THREE.RepeatWrapping };
+      t.wrapS = W[sm.wrapS] || THREE.RepeatWrapping; t.wrapT = W[sm.wrapT] || THREE.RepeatWrapping;
+      return (texCache[key] = t);
+    };
+    const mats = (json.materials || []).map(m => {
+      const pb = m.pbrMetallicRoughness || {}, bc = pb.baseColorFactor || [1, 1, 1, 1], ex = m.extensions || {};
+      const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(bc[0], bc[1], bc[2], THREE.LinearSRGBColorSpace), metalness: pb.metallicFactor != null ? pb.metallicFactor : 1, roughness: pb.roughnessFactor != null ? pb.roughnessFactor : 1 });
+      mat.map = tex(pb.baseColorTexture && pb.baseColorTexture.index, true);
+      const mr = tex(pb.metallicRoughnessTexture && pb.metallicRoughnessTexture.index, false); if (mr) { mat.metalnessMap = mr; mat.roughnessMap = mr; }
+      if (m.normalTexture) { mat.normalMap = tex(m.normalTexture.index, false); const k = m.normalTexture.scale != null ? m.normalTexture.scale : 1; mat.normalScale.set(k, -k); }
+      if (m.occlusionTexture) { mat.aoMap = tex(m.occlusionTexture.index, false); }
+      const ef = m.emissiveFactor || [0, 0, 0], es = ex.KHR_materials_emissive_strength ? ex.KHR_materials_emissive_strength.emissiveStrength : 1;
+      mat.emissive.setRGB(ef[0], ef[1], ef[2], THREE.LinearSRGBColorSpace); mat.emissiveIntensity = es;
+      mat.emissiveMap = tex(m.emissiveTexture && m.emissiveTexture.index, true);
+      if (m.alphaMode === 'BLEND') { mat.transparent = true; mat.opacity = bc[3]; mat.depthWrite = false; }
+      else if (m.alphaMode === 'MASK') mat.alphaTest = m.alphaCutoff != null ? m.alphaCutoff : 0.5;
+      if (m.doubleSided) mat.side = THREE.DoubleSide;
+      mat.name = m.name || ''; return mat;
+    });
+    const defMat = new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.6, metalness: 0 });
+    const meshes = (json.meshes || []).map(me => me.primitives.filter(p => p.mode == null || p.mode === 4).map(p => {
+      const g = new THREE.BufferGeometry(), A = p.attributes;
+      const add = (name, k) => { if (A[k] == null) return; const a = acc(A[k]); g.setAttribute(name, new THREE.BufferAttribute(a.arr, a.nc, false)); };
+      add('position', 'POSITION'); add('normal', 'NORMAL'); add('uv', 'TEXCOORD_0'); add('uv1', 'TEXCOORD_1'); add('color', 'COLOR_0');
+      if (p.indices != null) { const a = acc(p.indices); g.setIndex(new THREE.BufferAttribute(a.arr instanceof Uint8Array ? new Uint16Array(a.arr) : a.arr, 1)); }
+      if (!g.attributes.normal) g.computeVertexNormals();
+      const mat = p.material != null ? mats[p.material] : defMat;
+      if (g.attributes.color && mat !== defMat) mat.vertexColors = true;
+      return { g, mat };
+    }));
+    const root = new THREE.Group();
+    const node = (ni) => {
+      const n = json.nodes[ni], o = new THREE.Group(); o.name = n.name || '';
+      if (n.matrix) { o.matrix.fromArray(n.matrix); o.matrix.decompose(o.position, o.quaternion, o.scale); }
+      else { if (n.translation) o.position.fromArray(n.translation); if (n.rotation) o.quaternion.fromArray(n.rotation); if (n.scale) o.scale.fromArray(n.scale); }
+      if (n.mesh != null) for (const pr of meshes[n.mesh]) { const m = new THREE.Mesh(pr.g, pr.mat); m.castShadow = m.receiveShadow = true; o.add(m); }
+      for (const c of n.children || []) o.add(node(c));
+      return o;
+    };
+    const sc = (json.scenes || [])[json.scene || 0];
+    for (const ni of (sc ? sc.nodes : json.nodes.map((_, i) => i))) root.add(node(ni));
+    let tris = 0; for (const ms of meshes) for (const pr of ms) tris += (pr.g.index ? pr.g.index.count : pr.g.attributes.position.count) / 3;
+    root.userData.tris = tris | 0;
+    return root;
+  }
+};
+
+// almacén de modelos en el móvil (IndexedDB) + índice rápido
+const Models = {
+  idx() { return Store.get('models', []); },
+  _db: null,
+  db() {
+    if (this._db) return this._db;
+    return (this._db = new Promise((ok, ko) => { const r = indexedDB.open('megadisco-models', 1); r.onupgradeneeded = () => r.result.createObjectStore('m'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); }));
+  },
+  async put(key, buf) { const d = await this.db(); return new Promise((ok, ko) => { const t = d.transaction('m', 'readwrite'); t.objectStore('m').put(buf, key); t.oncomplete = ok; t.onerror = () => ko(t.error); }); },
+  async getBuf(key) { const d = await this.db(); return new Promise((ok, ko) => { const r = d.transaction('m').objectStore('m').get(key); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); }); },
+  async del(key) { const d = await this.db(); await new Promise(ok => { const t = d.transaction('m', 'readwrite'); t.objectStore('m').delete(key); t.oncomplete = ok; t.onerror = ok; }); Store.set('models', this.idx().filter(m => m.k !== key)); },
+  cache: {},
+  load(key) {   // promesa con la plantilla (se comparte entre todas las copias)
+    if (!this.cache[key]) this.cache[key] = this.getBuf(key).then(b => { if (!b) throw new Error('No está en este móvil'); return GLB.parse(b); });
+    return this.cache[key];
+  },
+  async add(file) {
+    const buf = await file.arrayBuffer();
+    const tpl = GLB.parse(buf);   // comprueba que se puede leer
+    const name = (file.name || 'Modelo').replace(/\.(glb|gltf)$/i, '').slice(0, 28), key = 'm' + Date.now().toString(36);
+    await this.put(key, buf);
+    this.cache[key] = Promise.resolve(tpl);
+    Store.set('models', [...this.idx(), { k: key, n: name, kb: Math.round(buf.byteLength / 1024), tris: tpl.userData.tris }]);
+    return { key, name, tris: tpl.userData.tris };
+  }
+};
+
+def('modelo3d', {
+  cat: 'deco', name: 'Modelo 3D propio (Blender .glb)', icon: '🧊', w: 2, d: 2,
+  desc: 'Un modelo 3D tuyo hecho en Blender (o descargado) en formato .glb, con sus materiales y texturas. Impórtalo desde ☰ Menú → «Importar modelo 3D».',
+  params: [
+    { k: 'mod', n: 'Modelo', t: 'sel', o: () => { const l = Models.idx(); return l.length ? l.map(m => [m.k, m.n + ' (' + Math.round((m.tris || 0) / 1000) + 'k triáng.)']) : [['', '— importa uno desde el menú —']]; }, d: '' },
+    { k: 'alto', n: 'Altura (m) · 0 = tamaño original', t: 'range', min: 0, max: 40, step: 0.1, d: 0 },
+    { k: 'esc', n: 'Escala extra', t: 'range', min: 0.1, max: 10, step: 0.05, d: 1 },
+    { k: 'elev', n: 'Elevar del suelo (m)', t: 'range', min: 0, max: 30, step: 0.1, d: 0 },
+    { k: 'gira', n: 'Girar solo', t: 'sel', o: [['no', 'No'], ['lento', 'Lento'], ['rapido', 'Rápido'], ['ritmo', 'Al ritmo']], d: 'no' },
+    { k: 'brillo', n: 'Brillo de las partes que emiten luz', t: 'range', min: 0, max: 5, step: 0.1, d: 1 },
+    { k: 'bloq', n: 'La gente no pasa por encima', t: 'sel', o: [['si', 'Sí'], ['no', 'No']], d: 'si' }],
+  build(it, ctx) {
+    const g = new THREE.Group(), P = it.p, hold = new THREE.Group(); g.add(hold);
+    // marcador mientras carga o si falta
+    const ph = mesh(new THREE.BoxGeometry(1.2, 1.2, 1.2), new THREE.MeshStandardMaterial({ color: 0x7a5cff, roughness: 0.4, transparent: true, opacity: 0.5 }), g, 0, 0.6, 0);
+    let spin = null, dead = false, emis = []; const blk = [-0.8, -0.8, 0.8, 0.8];
+    if (P.mod) Models.load(P.mod).then(tpl => {
+      if (dead) return;
+      const o = tpl.clone(true); hold.add(o);
+      const bb = new THREE.Box3().setFromObject(o), sz = bb.getSize(new V3()), c = bb.getCenter(new V3());
+      const k = (P.alto > 0 && sz.y > 0 ? P.alto / sz.y : 1) * (P.esc || 1);
+      o.position.set(-c.x, -bb.min.y, -c.z); hold.scale.setScalar(k); hold.position.y = P.elev || 0;
+      o.traverse(m => { if (m.isMesh && m.material && m.material.emissive) { if (m.material.emissive.getHex() || m.material.emissiveMap) { m.material = m.material.clone(); m.material.emissiveIntensity *= (P.brillo != null ? P.brillo : 1); emis.push(m.material); } } });
+      it._w = Math.max(0.5, sz.x * k); it._d = Math.max(0.5, sz.z * k); blk[0] = -it._w / 2; blk[1] = -it._d / 2; blk[2] = it._w / 2; blk[3] = it._d / 2;
+      g.remove(ph); ph.geometry.dispose(); ph.material.dispose();
+      if (P.gira && P.gira !== 'no') spin = P.gira;
+    }).catch(e => { ph.material.color.set(0xff3355); console.warn(e); });
+    return {
+      g, crowd: null,
+      blocks: P.bloq !== 'no' && !(P.elev > 2) ? [blk] : null,
+      update(S, dt) { if (spin) hold.rotation.y += dt * (spin === 'rapido' ? 1.5 : spin === 'ritmo' ? 0.4 + 3 * Math.pow(1 - fract(S.beat), 4) : 0.3); },
+      dispose() { dead = true; for (const m of emis) m.dispose(); }
+    };
+  }
+});
+
 /* ===================== La discoteca: salas, objetos, gente, guardado ===================== */
 const FLOORS = [['madera', 'Parquet'], ['marmol', 'Mármol negro'], ['hormigon', 'Hormigón'], ['led', 'Pista LED'], ['cristal', 'Negro espejo'], ['moqueta', 'Moqueta VIP'], ['baldosa', 'Baldosa blanca'], ['tarima', 'Tarima de madera'], ['piedra', 'Piedra ibicenca'], ['arena', 'Arena de playa'], ['cesped', 'Césped']];
 const WALLS = [['negro', 'Negro mate'], ['ladrillo', 'Ladrillo industrial'], ['hormigon', 'Hormigón'], ['terciopelo', 'Terciopelo rojo'], ['madera', 'Madera'], ['espejo', 'Espejo'], ['piedra', 'Blanco ibicenco'], ['panel', 'Paneles acústicos'], ['led', 'Pantallas LED']];
@@ -85569,7 +85815,9 @@ const Club = {
     this.dirtyPeople = true;
   },
   refreshAreaItems(a) { for (const it of this.data.items) { const inA = it.x >= a.x && it.x <= a.x + a.w && it.z >= a.z && it.z <= a.z + a.d; const o = this.items.get(it.id); if (inA || (o && o.areaId === a.id)) this.rebuildItem(it); } },
-  floorMat(a) {
+  floorMat(a) { return pbrize(this._floorMat(a), { madera: 0.55, marmol: 0.2, hormigon: 0.7, moqueta: 0.5, baldosa: 0.9, tarima: 0.8, piedra: 1.0, arena: 0.7, cesped: 0.6 }[a.floor] || 0.55, a.floor !== 'marmol'); },
+  wallMat(a, len, h) { return pbrize(this._wallMat(a, len, h), { ladrillo: 1.3, hormigon: 0.8, terciopelo: 0.45, madera: 0.6, piedra: 1.1, panel: 0.9 }[a.wall] || 0.6); },
+  _floorMat(a) {
     const f = a.floor, rep = (t, s) => { const c = Tex.get(t).clone(); c.needsUpdate = true; c.repeat.set(a.w / s, a.d / s); return c; };
     switch (f) {
       case 'marmol': return std(0xffffff, 0.12, 0.1, { map: rep('marble', 6) });
@@ -85585,7 +85833,7 @@ const Club = {
       default: return std(0xffffff, 0.45, 0, { map: rep('wood', 5) });
     }
   },
-  wallMat(a, len, h) {
+  _wallMat(a, len, h) {
     const rep = (t, s) => { const c = Tex.get(t).clone(); c.needsUpdate = true; c.repeat.set(len / s, h / s); return c; };
     switch (a.wall) {
       case 'ladrillo': return std(0xffffff, 0.9, 0, { map: rep('brick', 4) });
@@ -86450,11 +86698,14 @@ const UI = {
   },
   settings() {
     const m = this.modal('<h2>⚙️ Ajustes</h2><div class="bd"></div><div class="acts"></div>');
-    const bd = m.d.querySelector('.bd'), old = Settings.quality;
+    const bd = m.d.querySelector('.bd'), old = Settings.quality, oldK = Settings.pbr + Settings.clouds;
     const P = [
       { k: 'quality', n: 'Calidad gráfica', t: 'sel', o: [['baja', 'Baja (más rápido)'], ['media', 'Media'], ['alta', 'Alta'], ['ultra', 'Ultra (máxima)']] },
       { k: 'music', n: 'Volumen música', t: 'range', min: 0, max: 1, step: 0.05 },
       { k: 'sfx', n: 'Volumen efectos', t: 'range', min: 0, max: 1, step: 0.05 },
+      { k: 'gi', n: 'Iluminación global (el color de las luces rebota)', t: 'sel', o: [['si', 'Sí'], ['no', 'No']] },
+      { k: 'pbr', n: 'Relieve en suelos y paredes (normal maps)', t: 'sel', o: [['si', 'Sí'], ['no', 'No']] },
+      { k: 'clouds', n: 'Nubes volumétricas (calidad alta y ultra)', t: 'sel', o: [['si', 'Sí'], ['no', 'No']] },
       { k: 'flares', n: 'Destellos de los focos (cuando apuntan a la cámara)', t: 'sel', o: [['si', 'Sí, suaves'], ['no', 'No']] },
       { k: 'crowd', n: 'Cantidad de público', t: 'range', min: 0.2, max: 1, step: 0.1 },
       { k: 'vibra', n: 'Vibración', t: 'sel', o: [[true, 'Sí'], [false, 'No']] },
@@ -86462,7 +86713,7 @@ const UI = {
     ];
     this.form(bd, Settings, P, (k) => { saveSettings(); Sound.applyVolumes(); this.fpsEl.style.display = Settings.fps ? 'block' : 'none'; if (k === 'crowd' && Club.data) Club.dirtyPeople = true; });
     const a = m.d.querySelector('.acts');
-    this.btn(a, 'Listo', () => { m.close(); if (Settings.quality !== old) this.confirm('Cambiar calidad', 'Hay que reiniciar el juego para aplicar la nueva calidad (se guarda tu partida).', 'Reiniciar', () => { App.autosave(true); window.Android ? Android.reload() : location.reload(); }); }, 'on');
+    this.btn(a, 'Listo', () => { m.close(); if (Settings.quality !== old || Settings.pbr + Settings.clouds !== oldK) this.confirm('Aplicar cambios gráficos', 'Hay que reiniciar el juego para aplicar los cambios gráficos (se guarda tu partida).', 'Reiniciar', () => { App.autosave(true); window.Android ? Android.reload() : location.reload(); }); }, 'on');
   },
   help() {
     const m = this.modal(`<h2>❓ Cómo se juega</h2><ul class="help">
@@ -86564,6 +86815,35 @@ const UI = {
     }
     this.btn(D.querySelector('.acts'), 'Cerrar', () => m.close());
   },
+  // modelos 3D hechos en Blender: importar .glb, colocar y borrar
+  models() {
+    const m = this.modal(`<h2>🧊 Modelos 3D propios</h2><p style="opacity:.8;margin:0 0 8px">Haz tu modelo en Blender y expórtalo en <b>Archivo → Exportar → glTF 2.0</b>, formato <b>glTF Binario (.glb)</b>, sin compresión Draco. Lleva sus materiales, texturas y normal maps.</p>
+      <div class="ml" style="display:flex;flex-direction:column;gap:6px;max-height:45vh;overflow-y:auto"></div><div class="acts"></div>`, 'wide');
+    const list = m.d.querySelector('.ml');
+    const place = (k) => { const x = Math.round(Cam.target.x * 2) / 2, z = Math.round(Cam.target.z * 2) / 2; App.pushUndo(); Club.addItem('modelo3d', x, z, 0, { mod: k }); m.close(); this.toast('🧊 Modelo colocado donde mira la cámara. Tócalo para cambiar su tamaño.'); };
+    const draw = () => {
+      list.innerHTML = ''; const L = Models.idx();
+      if (!L.length) el('div', null, '<span style="opacity:.7">Todavía no has importado ninguno.</span>', list);
+      for (const q of L) {
+        const r = el('div', null, `<b>${esc(q.n)}</b> <span style="opacity:.7;font-size:12px">${q.kb} KB · ${Math.round((q.tris || 0) / 1000)}k triángulos${q.tris > 150000 ? ' · ⚠️ muy pesado para el móvil' : ''}</span>`, list);
+        r.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap';
+        this.btn(r, '📍 Colocar', () => place(q.k), 'sm on');
+        this.btn(r, '🗑', () => this.confirm('Borrar modelo', '¿Borrar «' + esc(q.n) + '» del móvil? Las copias colocadas se quedarán como un cubo.', 'Borrar', async () => { await Models.del(q.k); draw(); }, true), 'sm');
+      }
+    };
+    draw();
+    const inp = el('input', null, null, m.d); inp.type = 'file'; inp.accept = '.glb,.gltf,model/gltf-binary,application/octet-stream,*/*'; inp.style.display = 'none';
+    inp.onchange = async () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      if (!/\.(glb|gltf)$/i.test(f.name || '')) { this.toast('Elige un archivo .glb'); return; }
+      this.toast('Importando ' + esc(f.name) + '…');
+      try { const r = await Models.add(f); draw(); this.toast('✅ ' + esc(r.name) + ' importado (' + Math.round(r.tris / 1000) + 'k triángulos)'); }
+      catch (e) { this.toast('❌ No se pudo leer: ' + esc(e.message || String(e))); }
+      inp.value = '';
+    };
+    const a = m.d.querySelector('.acts');
+    this.btn(a, '➕ Importar .glb', () => inp.click(), 'on'); this.btn(a, 'Cerrar', () => m.close());
+  },
   gameMenu() {
     const m = this.modal('<h2>☰ Menú</h2><div class="opts" style="flex-direction:column"></div>');
     const c = m.d.querySelector('.opts');
@@ -86573,6 +86853,7 @@ const UI = {
     it('📂 Cargar partida', () => this.loadMenu());
     it('📋 Todo lo instalado (inventario)', () => this.inventory());
     it('🎬 Producciones de luces de un toque', () => this.productions());
+    it('🧊 Modelos 3D propios (Blender .glb)', () => this.models());
     it('✏️ Cambiar nombre del club', () => this.renameClub());
     it('📐 Ampliar parcela', () => this.resizeLot());
     it('⚙️ Ajustes', () => this.settings());
@@ -86681,9 +86962,9 @@ const UI = {
         const set = (v, rd) => { obj[p.k] = v; onChange(p.k, v); if (rd) redraw(); };
         const cur = obj[p.k] != null ? obj[p.k] : p.d;
         if (p.t === 'sel') {
-          const s = el('select', null, p.o.map(o => `<option value="${esc(o[0])}">${esc(o[1])}</option>`).join(''), f);
+          const PO = typeof p.o === 'function' ? p.o() : p.o; const s = el('select', null, PO.map(o => `<option value="${esc(o[0])}">${esc(o[1])}</option>`).join(''), f);
           s.value = String(cur);
-          s.onchange = () => { const raw = s.value, o = p.o.find(q => String(q[0]) === raw); set(o ? o[0] : raw, params.some(q => q.show)); };
+          s.onchange = () => { const raw = s.value, o = PO.find(q => String(q[0]) === raw); set(o ? o[0] : raw, params.some(q => q.show)); };
         } else if (p.t === 'range') {
           const i = el('input', null, null, f); i.type = 'range'; i.min = p.min; i.max = p.max; i.step = p.step; i.value = cur;
           const fmtV = v => (p.k === 'h' && +v === 0) ? 'auto' : (p.step < 1 ? fmt(+v, p.step < 0.1 ? 2 : 1) : v) + (p.k === 'aforo' ? ' %' : ['h', 'sw', 'sh', 'el', 'len', 'size', 'alto', 'pw', 'pd', 'ancho'].includes(p.k) ? ' m' : ['pan', 'tilt', 'ang'].includes(p.k) ? '°' : '');
@@ -86835,7 +87116,7 @@ const Cam = {
 const App = {
   mode: 'select', playing: false, slot: null, sel: null, selArea: null, heardArea: null,
   init() {
-    window.MD = { Agents, App, Club, Show, Cam, World, UI, People, FX, Sound, ITEMS, TEMPLATES, Saves, Fireworks };
+    window.MD = { Agents, App, Club, Show, Cam, World, UI, People, FX, Sound, ITEMS, TEMPLATES, Saves, Fireworks, Models, GLB };
     const canvas = document.getElementById('gl');
     initMaterials();
     World.init(canvas); FX.init(World.scene); People.init(World.scene); Club.init(World.scene);

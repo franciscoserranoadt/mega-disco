@@ -72,7 +72,9 @@ const Club = {
     this.dirtyPeople = true;
   },
   refreshAreaItems(a) { for (const it of this.data.items) { const inA = it.x >= a.x && it.x <= a.x + a.w && it.z >= a.z && it.z <= a.z + a.d; const o = this.items.get(it.id); if (inA || (o && o.areaId === a.id)) this.rebuildItem(it); } },
-  floorMat(a) {
+  floorMat(a) { return pbrize(this._floorMat(a), { madera: 0.55, marmol: 0.2, hormigon: 0.7, moqueta: 0.5, baldosa: 0.9, tarima: 0.8, piedra: 1.0, arena: 0.7, cesped: 0.6 }[a.floor] || 0.55, a.floor !== 'marmol'); },
+  wallMat(a, len, h) { return pbrize(this._wallMat(a, len, h), { ladrillo: 1.3, hormigon: 0.8, terciopelo: 0.45, madera: 0.6, piedra: 1.1, panel: 0.9 }[a.wall] || 0.6); },
+  _floorMat(a) {
     const f = a.floor, rep = (t, s) => { const c = Tex.get(t).clone(); c.needsUpdate = true; c.repeat.set(a.w / s, a.d / s); return c; };
     switch (f) {
       case 'marmol': return std(0xffffff, 0.12, 0.1, { map: rep('marble', 6) });
@@ -88,7 +90,7 @@ const Club = {
       default: return std(0xffffff, 0.45, 0, { map: rep('wood', 5) });
     }
   },
-  wallMat(a, len, h) {
+  _wallMat(a, len, h) {
     const rep = (t, s) => { const c = Tex.get(t).clone(); c.needsUpdate = true; c.repeat.set(len / s, h / s); return c; };
     switch (a.wall) {
       case 'ladrillo': return std(0xffffff, 0.9, 0, { map: rep('brick', 4) });

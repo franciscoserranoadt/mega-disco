@@ -34,7 +34,7 @@ const Store = {
 };
 function vibrate(ms) { try { if (Settings.vibra) window.Android && window.Android.vibrate(ms | 0); } catch (e) { } }
 
-const Settings = Object.assign({ quality: 'alta', music: 0.8, sfx: 0.8, vibra: true, fps: false, crowd: 1, flares: 'si' }, Store.get('settings', {}));
+const Settings = Object.assign({ quality: 'alta', music: 0.8, sfx: 0.8, vibra: true, fps: false, crowd: 1, flares: 'si', gi: 'si', pbr: 'si', clouds: 'si' }, Store.get('settings', {}));
 function saveSettings() { Store.set('settings', Settings); }
 const Q = () => Settings.quality; // baja | media | alta | ultra
 const QN = () => ({ baja: 0, media: 1, alta: 2, ultra: 3 })[Settings.quality] || 2;

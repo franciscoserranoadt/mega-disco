@@ -206,11 +206,14 @@ const UI = {
   },
   settings() {
     const m = this.modal('<h2>⚙️ Ajustes</h2><div class="bd"></div><div class="acts"></div>');
-    const bd = m.d.querySelector('.bd'), old = Settings.quality;
+    const bd = m.d.querySelector('.bd'), old = Settings.quality, oldK = Settings.pbr + Settings.clouds;
     const P = [
       { k: 'quality', n: 'Calidad gráfica', t: 'sel', o: [['baja', 'Baja (más rápido)'], ['media', 'Media'], ['alta', 'Alta'], ['ultra', 'Ultra (máxima)']] },
       { k: 'music', n: 'Volumen música', t: 'range', min: 0, max: 1, step: 0.05 },
       { k: 'sfx', n: 'Volumen efectos', t: 'range', min: 0, max: 1, step: 0.05 },
+      { k: 'gi', n: 'Iluminación global (el color de las luces rebota)', t: 'sel', o: [['si', 'Sí'], ['no', 'No']] },
+      { k: 'pbr', n: 'Relieve en suelos y paredes (normal maps)', t: 'sel', o: [['si', 'Sí'], ['no', 'No']] },
+      { k: 'clouds', n: 'Nubes volumétricas (calidad alta y ultra)', t: 'sel', o: [['si', 'Sí'], ['no', 'No']] },
       { k: 'flares', n: 'Destellos de los focos (cuando apuntan a la cámara)', t: 'sel', o: [['si', 'Sí, suaves'], ['no', 'No']] },
       { k: 'crowd', n: 'Cantidad de público', t: 'range', min: 0.2, max: 1, step: 0.1 },
       { k: 'vibra', n: 'Vibración', t: 'sel', o: [[true, 'Sí'], [false, 'No']] },
@@ -218,7 +221,7 @@ const UI = {
     ];
     this.form(bd, Settings, P, (k) => { saveSettings(); Sound.applyVolumes(); this.fpsEl.style.display = Settings.fps ? 'block' : 'none'; if (k === 'crowd' && Club.data) Club.dirtyPeople = true; });
     const a = m.d.querySelector('.acts');
-    this.btn(a, 'Listo', () => { m.close(); if (Settings.quality !== old) this.confirm('Cambiar calidad', 'Hay que reiniciar el juego para aplicar la nueva calidad (se guarda tu partida).', 'Reiniciar', () => { App.autosave(true); window.Android ? Android.reload() : location.reload(); }); }, 'on');
+    this.btn(a, 'Listo', () => { m.close(); if (Settings.quality !== old || Settings.pbr + Settings.clouds !== oldK) this.confirm('Aplicar cambios gráficos', 'Hay que reiniciar el juego para aplicar los cambios gráficos (se guarda tu partida).', 'Reiniciar', () => { App.autosave(true); window.Android ? Android.reload() : location.reload(); }); }, 'on');
   },
   help() {
     const m = this.modal(`<h2>❓ Cómo se juega</h2><ul class="help">
@@ -320,6 +323,35 @@ const UI = {
     }
     this.btn(D.querySelector('.acts'), 'Cerrar', () => m.close());
   },
+  // modelos 3D hechos en Blender: importar .glb, colocar y borrar
+  models() {
+    const m = this.modal(`<h2>🧊 Modelos 3D propios</h2><p style="opacity:.8;margin:0 0 8px">Haz tu modelo en Blender y expórtalo en <b>Archivo → Exportar → glTF 2.0</b>, formato <b>glTF Binario (.glb)</b>, sin compresión Draco. Lleva sus materiales, texturas y normal maps.</p>
+      <div class="ml" style="display:flex;flex-direction:column;gap:6px;max-height:45vh;overflow-y:auto"></div><div class="acts"></div>`, 'wide');
+    const list = m.d.querySelector('.ml');
+    const place = (k) => { const x = Math.round(Cam.target.x * 2) / 2, z = Math.round(Cam.target.z * 2) / 2; App.pushUndo(); Club.addItem('modelo3d', x, z, 0, { mod: k }); m.close(); this.toast('🧊 Modelo colocado donde mira la cámara. Tócalo para cambiar su tamaño.'); };
+    const draw = () => {
+      list.innerHTML = ''; const L = Models.idx();
+      if (!L.length) el('div', null, '<span style="opacity:.7">Todavía no has importado ninguno.</span>', list);
+      for (const q of L) {
+        const r = el('div', null, `<b>${esc(q.n)}</b> <span style="opacity:.7;font-size:12px">${q.kb} KB · ${Math.round((q.tris || 0) / 1000)}k triángulos${q.tris > 150000 ? ' · ⚠️ muy pesado para el móvil' : ''}</span>`, list);
+        r.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap';
+        this.btn(r, '📍 Colocar', () => place(q.k), 'sm on');
+        this.btn(r, '🗑', () => this.confirm('Borrar modelo', '¿Borrar «' + esc(q.n) + '» del móvil? Las copias colocadas se quedarán como un cubo.', 'Borrar', async () => { await Models.del(q.k); draw(); }, true), 'sm');
+      }
+    };
+    draw();
+    const inp = el('input', null, null, m.d); inp.type = 'file'; inp.accept = '.glb,.gltf,model/gltf-binary,application/octet-stream,*/*'; inp.style.display = 'none';
+    inp.onchange = async () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      if (!/\.(glb|gltf)$/i.test(f.name || '')) { this.toast('Elige un archivo .glb'); return; }
+      this.toast('Importando ' + esc(f.name) + '…');
+      try { const r = await Models.add(f); draw(); this.toast('✅ ' + esc(r.name) + ' importado (' + Math.round(r.tris / 1000) + 'k triángulos)'); }
+      catch (e) { this.toast('❌ No se pudo leer: ' + esc(e.message || String(e))); }
+      inp.value = '';
+    };
+    const a = m.d.querySelector('.acts');
+    this.btn(a, '➕ Importar .glb', () => inp.click(), 'on'); this.btn(a, 'Cerrar', () => m.close());
+  },
   gameMenu() {
     const m = this.modal('<h2>☰ Menú</h2><div class="opts" style="flex-direction:column"></div>');
     const c = m.d.querySelector('.opts');
@@ -329,6 +361,7 @@ const UI = {
     it('📂 Cargar partida', () => this.loadMenu());
     it('📋 Todo lo instalado (inventario)', () => this.inventory());
     it('🎬 Producciones de luces de un toque', () => this.productions());
+    it('🧊 Modelos 3D propios (Blender .glb)', () => this.models());
     it('✏️ Cambiar nombre del club', () => this.renameClub());
     it('📐 Ampliar parcela', () => this.resizeLot());
     it('⚙️ Ajustes', () => this.settings());
@@ -437,9 +470,9 @@ const UI = {
         const set = (v, rd) => { obj[p.k] = v; onChange(p.k, v); if (rd) redraw(); };
         const cur = obj[p.k] != null ? obj[p.k] : p.d;
         if (p.t === 'sel') {
-          const s = el('select', null, p.o.map(o => `<option value="${esc(o[0])}">${esc(o[1])}</option>`).join(''), f);
+          const PO = typeof p.o === 'function' ? p.o() : p.o; const s = el('select', null, PO.map(o => `<option value="${esc(o[0])}">${esc(o[1])}</option>`).join(''), f);
           s.value = String(cur);
-          s.onchange = () => { const raw = s.value, o = p.o.find(q => String(q[0]) === raw); set(o ? o[0] : raw, params.some(q => q.show)); };
+          s.onchange = () => { const raw = s.value, o = PO.find(q => String(q[0]) === raw); set(o ? o[0] : raw, params.some(q => q.show)); };
         } else if (p.t === 'range') {
           const i = el('input', null, null, f); i.type = 'range'; i.min = p.min; i.max = p.max; i.step = p.step; i.value = cur;
           const fmtV = v => (p.k === 'h' && +v === 0) ? 'auto' : (p.step < 1 ? fmt(+v, p.step < 0.1 ? 2 : 1) : v) + (p.k === 'aforo' ? ' %' : ['h', 'sw', 'sh', 'el', 'len', 'size', 'alto', 'pw', 'pd', 'ancho'].includes(p.k) ? ' m' : ['pan', 'tilt', 'ang'].includes(p.k) ? '°' : '');

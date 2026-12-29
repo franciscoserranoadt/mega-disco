@@ -10,6 +10,7 @@ function initMaterials() {
     rope: std(0x8a0a1a, 0.7, 0), concrete: std(0xffffff, 0.9, 0, { map: Tex.get('concrete') }), sand: std(0xffffff, 1, 0, { map: Tex.get('sand') }),
     rubber: std(0x111111, 0.9, 0), canvas: std(0xf4efe4, 0.9, 0, { side: THREE.DoubleSide }), bottle: std(0x4a7a3a, 0.15, 0.3, { transparent: true, opacity: 0.85 })
   });
+  pbrize(M.wood, 0.6); pbrize(M.stone, 0.9); pbrize(M.concrete, 0.7); pbrize(M.velvet, 0.4, false);
 }
 function glowMat(c, k) { return new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k || 2.5), fog: false }); }
 function mesh(geo, mat, parent, x, y, z, cast) { const m = new THREE.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); if (cast !== false) { m.castShadow = true; m.receiveShadow = true; } if (parent) parent.add(m); return m; }

@@ -118,7 +118,7 @@ class Post {
       void main(){ vec3 c = texture2D(tex, vUv + texel*vec2(-1.,-1.)).rgb + texture2D(tex, vUv + texel*vec2(1.,-1.)).rgb + texture2D(tex, vUv + texel*vec2(-1.,1.)).rgb + texture2D(tex, vUv + texel*vec2(1.,1.)).rgb;
         c *= 0.25; c += texture2D(tex, vUv).rgb; c *= 0.5;
         if (!(c.r == c.r && c.g == c.g && c.b == c.b) || c.r > 1e4 || c.g > 1e4 || c.b > 1e4) c = vec3(0.0); c = max(c, vec3(0.0));   // un píxel NaN no ensucia toda la pantalla
-        if (thr > 0.0) { float l = max(c.r, max(c.g, c.b)); float k = clamp((l - thr) / (l + 0.0001), 0.0, 1.0); c = min(c * k, vec3(40.0)); }
+        if (thr > 0.0) { float l = max(c.r, max(c.g, c.b)); float k = clamp((l - thr) / (l + 0.0001), 0.0, 1.0); k *= k * (3.0 - 2.0 * k); c = min(c * k, vec3(40.0)); c /= 1.0 + 0.08 * max(c.r, max(c.g, c.b)); }
         gl_FragColor = vec4(c, 1.0); }`
     });
     this.up = new THREE.ShaderMaterial({
@@ -262,6 +262,25 @@ const Tex = {
     return t;
   },
   get(k) { if (!this.cache[k]) this.cache[k] = this[k](); return this.cache[k]; },
+  // normal map + mapa de rugosidad a partir del brillo de la textura (las juntas y grietas quedan hundidas y más mates)
+  pbrCache: new Map(),
+  pbrMaps(src) {
+    let e = this.pbrCache.get(src); if (e) return e;
+    const w = src.width, h = src.height, d = src.getContext('2d').getImageData(0, 0, w, h).data, L = new Float32Array(w * h);
+    let mean = 0; for (let i = 0; i < w * h; i++) { L[i] = (d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114) / 255; mean += L[i]; } mean /= w * h;
+    const mk = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); return { c, x, im: x.createImageData(w, h) }; };
+    const N = mk(), R = mk(), nd = N.im.data, rd = R.im.data, at = (x, y) => L[((y + h) % h) * w + ((x + w) % w)];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const dx = (at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1)) - (at(x - 1, y - 1) + 2 * at(x - 1, y) + at(x - 1, y + 1));
+      const dy = (at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1)) - (at(x - 1, y - 1) + 2 * at(x, y - 1) + at(x + 1, y - 1));
+      let nx = -dx * 2.2, ny = dy * 2.2, nz = 1; const il = 1 / Math.hypot(nx, ny, nz); nx *= il; ny *= il; nz *= il;
+      const i = (y * w + x) * 4; nd[i] = (nx * 0.5 + 0.5) * 255; nd[i + 1] = (ny * 0.5 + 0.5) * 255; nd[i + 2] = (nz * 0.5 + 0.5) * 255; nd[i + 3] = 255;
+      const r = Math.min(1, Math.max(0.35, 0.78 + (mean - L[y * w + x]) * 1.3)) * 255; rd[i] = rd[i + 1] = rd[i + 2] = r; rd[i + 3] = 255;
+    }
+    N.x.putImageData(N.im, 0, 0); R.x.putImageData(R.im, 0, 0);
+    const tx = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
+    e = { n: tx(N.c), r: tx(R.c) }; this.pbrCache.set(src, e); return e;
+  },
   noiseFill(x, w, h, n, a, seed) { const r = rng(seed || 5); for (let i = 0; i < n; i++) { x.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,255,255'},${r() * a})`; x.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); } },
   wood() { return this.canvas(512, 512, (x, w, h) => { const r = rng(11); for (let j = 0; j < 16; j++) { const l = 0.75 + r() * 0.3; x.fillStyle = `rgb(${120 * l | 0},${78 * l | 0},${46 * l | 0})`; x.fillRect(0, j * 32, w, 31); for (let k = 0; k < 60; k++) { x.fillStyle = `rgba(50,28,12,${r() * 0.25})`; x.fillRect(r() * w, j * 32 + r() * 31, 30 + r() * 120, 1); } x.fillStyle = 'rgba(20,10,5,0.8)'; x.fillRect(0, j * 32 + 31, w, 1); const o = r() * w; x.fillRect(o, j * 32, 1, 31); } }); },
   marble() { return this.canvas(512, 512, (x, w, h) => { x.fillStyle = '#0d0d12'; x.fillRect(0, 0, w, h); const r = rng(4); x.strokeStyle = 'rgba(200,190,220,0.12)'; for (let i = 0; i < 40; i++) { x.lineWidth = 0.5 + r() * 2; x.beginPath(); let px = r() * w, py = r() * h; x.moveTo(px, py); for (let k = 0; k < 12; k++) { px += (r() - 0.4) * 50; py += (r() - 0.5) * 50; x.lineTo(px, py); } x.stroke(); } x.fillStyle = 'rgba(255,255,255,0.05)'; for (let j = 0; j < 4; j++) { x.fillRect(0, j * 128, w, 1); x.fillRect(j * 128, 0, 1, h); } }); },
@@ -317,6 +336,18 @@ const Tex = {
   }
 };
 
+// añade relieve (normal map) y rugosidad variable a un material con textura procedural
+function pbrize(mat, k, rough) {
+  if (!mat || !mat.isMeshStandardMaterial || !mat.map || !mat.map.image || !mat.map.image.getContext || QN() < 1 || Settings.pbr === 'no') return mat;
+  try {
+    const P = Tex.pbrMaps(mat.map.image), cp = (t) => { const c = t.clone(); c.repeat.copy(mat.map.repeat); c.offset.copy(mat.map.offset); c.needsUpdate = true; return c; };
+    mat.normalMap = cp(P.n); mat.normalScale.set(k, k);
+    if (rough !== false) mat.roughnessMap = cp(P.r);
+    mat.needsUpdate = true;
+  } catch (e) { }
+  return mat;
+}
+
 /* --- Shaders comunes --- */
 const NOISE_GLSL = `
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
@@ -344,12 +375,42 @@ void main(){
   vec3 moon = normalize(vec3(-0.5, 0.42, -0.75)); float md = max(dot(d, moon), 0.0);
   col += night * (vec3(0.95,0.95,1.0) * smoothstep(0.99935, 0.9995, md) * 5.0 + vec3(0.25,0.3,0.5)*pow(md, 40.0)*0.5);
   // nubes
+  #ifdef VCLOUDS
+  if (y > 0.015) {
+    // capa de nubes entre 1200 y 2200 m: se recorre el rayo y se acumula densidad con luz del sol/luna
+    float t0 = 1200.0 / y, t1 = min(2200.0 / y, 20000.0), dt = (t1 - t0) / float(VCLOUDS);
+    vec2 wind = vec2(time * 3.0, time * 1.2);
+    vec3 sunL = normalize(mix(sunDir, vec3(-0.5, 0.42, -0.75), night));
+    vec3 lit = mix(mix(vec3(1.0, 0.97, 0.92), vec3(1.0, 0.6, 0.42), dusk), vec3(0.16, 0.17, 0.26), night);
+    vec3 shd = mix(mix(vec3(0.42, 0.48, 0.6), vec3(0.35, 0.2, 0.3), dusk), vec3(0.03, 0.025, 0.06), night);
+    vec3 under = night * vec3(0.22, 0.1, 0.25);   // la ciudad ilumina las nubes por debajo
+    float T = 1.0; vec3 acc = vec3(0.0); float jit = hash(vDir.xz * 91.7 + time) * dt;
+    for (int i = 0; i < VCLOUDS; i++) {
+      float tt = t0 + jit + dt * float(i); vec3 p = d * tt; float hh = (p.y - 1200.0) / 1000.0;
+      vec2 q = p.xz * 0.00045 + wind * 0.00045;
+      float shape = 4.0 * hh * (1.0 - hh);
+      float den = smoothstep(0.5, 0.8, fbm(q) + 0.12 * vnoise(q * 6.0 + hh * 3.0)) * shape;
+      if (den > 0.01) {
+        vec2 qs = (p.xz + sunL.xz * 180.0) * 0.00045 + wind * 0.00045;
+        float ds = smoothstep(0.5, 0.8, fbm(qs)) * shape;
+        float light = exp(-ds * 2.5);
+        vec3 c = mix(shd, lit, light) + under * (1.0 - hh) + (1.0 - night) * vec3(1.0, 0.8, 0.6) * pow(sd, 8.0) * light * 0.6;
+        float a = 1.0 - exp(-den * dt * 0.0045);
+        acc += T * a * c; T *= 1.0 - a;
+        if (T < 0.04) break;
+      }
+    }
+    float fade = smoothstep(0.015, 0.12, y);
+    col = mix(col, col * T + acc, fade);
+  }
+  #else
   if (y > 0.0) {
     vec2 uv = d.xz / (y + 0.12) * 0.8 + vec2(time*0.004, time*0.002);
     float c = smoothstep(0.52, 0.85, fbm(uv * 1.5)) * smoothstep(0.0, 0.25, y);
     vec3 cc = mix(mix(vec3(0.95), vec3(1.0,0.55,0.4), dusk), vec3(0.04,0.04,0.08), night);
     col = mix(col, cc, c * 0.8);
   }
+  #endif
   // resplandor de ciudad en el horizonte
   col += night * vec3(0.25,0.12,0.3) * pow(1.0 - clamp(abs(y)*3.0,0.0,1.0), 3.0) * 0.5;
   col = mix(col, mix(mix(vec3(0.35,0.4,0.45), vec3(0.3,0.15,0.15), dusk), vec3(0.01,0.01,0.02), night), smoothstep(0.0, -0.05, y));
@@ -394,7 +455,7 @@ const World = {
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;
     r.outputColorSpace = THREE.SRGBColorSpace;
     this.post = q === 'baja' ? null : new Post(r, true);
-    this.mirror = (q === 'alta' || q === 'ultra') && Settings.refl !== false ? new Mirror(r, q === 'ultra' ? 0.6 : 0.42) : null;
+    this.mirror = q !== 'baja' && Settings.refl !== false ? new Mirror(r, q === 'ultra' ? 0.6 : q === 'alta' ? 0.42 : 0.28) : null;
     const s = this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 5000);
     s.fog = new THREE.Fog(0x05040c, 200, 1500);
@@ -403,7 +464,10 @@ const World = {
     sun.castShadow = r.shadowMap.enabled;
     const sz = q === 'ultra' ? 4096 : 2048; sun.shadow.mapSize.set(sz, sz);
     const sc = sun.shadow.camera; sc.left = -80; sc.right = 80; sc.top = 80; sc.bottom = -80; sc.near = 10; sc.far = 600;
-    sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04;
+    sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04; sun.shadow.radius = q === 'ultra' ? 4 : 3;   // bordes de sombra suaves
+    this.shadowHalf = 80;
+    // iluminación global aproximada: el color de las luces del show rebota en paredes, suelo y público
+    this.gi = new THREE.HemisphereLight(0x000000, 0x000000, 0); this.giCol = new THREE.Color(); this.giT = new THREE.Color(); s.add(this.gi);
     s.add(sun); s.add(sun.target);
     this.sunDir = new V3(0.5, 0.5, 0.3).normalize();
     // reserva fija de luces puntuales (no cambia el nº de luces: no recompila shaders)
@@ -411,7 +475,7 @@ const World = {
     const NL = q === 'baja' ? 4 : q === 'media' ? 6 : 10;
     for (let i = 0; i < NL; i++) { const l = new THREE.PointLight(0xffffff, 0, 30, 1.6); l.position.set(0, -50, 0); s.add(l); this.pool.push({ l, used: false }); }
     // cielo
-    this.skyMat = new THREE.ShaderMaterial({ uniforms: { sunDir: { value: this.sunDir }, night: { value: 1 }, dusk: { value: 0 }, time: { value: 0 } }, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false });
+    this.skyMat = new THREE.ShaderMaterial({ uniforms: { sunDir: { value: this.sunDir }, night: { value: 1 }, dusk: { value: 0 }, time: { value: 0 } }, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false, defines: QN() >= 2 && Settings.clouds !== 'no' ? { VCLOUDS: QN() >= 3 ? 18 : 10 } : {} });
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 48, 24), this.skyMat);
     this.sky.renderOrder = -10; this.sky.frustumCulled = false; s.add(this.sky);
     this.pmrem = new THREE.PMREMGenerator(r);
@@ -459,7 +523,7 @@ const World = {
     const s = this.scene;
     const at = Tex.asphalt(); at.repeat.set(120, 120);
     const g = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshStandardMaterial({ map: at, color: 0x8a8a90, roughness: 0.92 }));
-    g.rotation.x = -Math.PI / 2; g.position.y = -0.03; this.groundMat = g.material; g.receiveShadow = true; s.add(g); this.groundMesh = g;
+    pbrize(g.material, 0.8); g.rotation.x = -Math.PI / 2; g.position.y = -0.03; this.groundMat = g.material; g.receiveShadow = true; s.add(g); this.groundMesh = g;
     // mar al norte (z negativo)
     this.seaMat = new THREE.ShaderMaterial({ uniforms: { time: { value: 0 }, sunDir: { value: this.sunDir }, night: { value: 1 }, dusk: { value: 0 }, deep: { value: new THREE.Color(0x01070c) }, glowC: { value: new THREE.Color(0x000000) }, glow: { value: 0 }, scale: { value: 0.05 } }, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, fog: false });
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(6000, 2600), this.seaMat); sea.rotation.x = -Math.PI / 2; sea.position.set(0, -0.6, -1480); s.add(sea);
@@ -548,6 +612,18 @@ const World = {
       const fx = Math.round(focus.x / step) * step, fz = Math.round(focus.z / step) * step;
       sun.target.position.set(fx, 0, fz);
       sun.position.copy(sun.target.position).addScaledVector(this.sunDir, 300);
+      // la zona de sombras se ajusta al zoom: más nítidas de cerca
+      const want = clamp(this.camera.position.distanceTo(focus) * 1.1, 28, 90);
+      if (Math.abs(want - this.shadowHalf) > this.shadowHalf * 0.15) { this.shadowHalf = want; const sc = sun.shadow.camera; sc.left = sc.bottom = -want; sc.right = sc.top = want; sc.updateProjectionMatrix(); }
+    }
+    // rebote de luz (GI aproximada) a partir de los haces que hay cerca de la cámara
+    if (typeof FX !== 'undefined' && FX.gi) {
+      const G = FX.gi, on = QN() >= 1 && Settings.gi !== 'no';
+      if (on && G.w > 0.0001) this.giT.setRGB(G.r / G.w, G.g / G.w, G.b / G.w).multiplyScalar(Math.min(1, G.w / 5)); else this.giT.setRGB(0, 0, 0);
+      this.giCol.lerp(this.giT, Math.min(1, dt * 3));
+      const k = this.nightF ? 0.6 : 0.2;
+      this.gi.color.copy(this.giCol).multiplyScalar(0.7); this.gi.groundColor.copy(this.giCol); this.gi.intensity = on ? k : 0;
+      G.r = G.g = G.b = G.w = 0; G.focus = focus || null;
     }
     this.sky.position.copy(this.camera.position);
   },

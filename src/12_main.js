@@ -73,7 +73,7 @@ const Cam = {
 const App = {
   mode: 'select', playing: false, slot: null, sel: null, selArea: null, heardArea: null,
   init() {
-    window.MD = { Agents, App, Club, Show, Cam, World, UI, People, FX, Sound, ITEMS, TEMPLATES, Saves, Fireworks };
+    window.MD = { Agents, App, Club, Show, Cam, World, UI, People, FX, Sound, ITEMS, TEMPLATES, Saves, Fireworks, Models, GLB };
     const canvas = document.getElementById('gl');
     initMaterials();
     World.init(canvas); FX.init(World.scene); People.init(World.scene); Club.init(World.scene);
