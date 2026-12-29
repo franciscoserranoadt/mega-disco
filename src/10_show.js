@@ -88,7 +88,7 @@ const Show = {
     if (World.post) {
       const S = heard ? this.states.get(heard.id) : null;
       const f = (S ? S.strobe * 0.08 + S.blind * 0.06 : 0) + Fireworks.flash * 0.15;
-      World.post.comp.uniforms.flash.value = Math.min(0.2, f);
+      World.post.comp.uniforms.flash.value = Math.min(0.2, f); World.post.comp.uniforms.streak.value = Settings.flares === 'no' ? 0 : QN() >= 2 ? 0.07 : 0.035;
     }
     for (const k in this.manual) if (!this.held[k]) this.manual[k] = false;
   }

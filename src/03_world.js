@@ -131,7 +131,7 @@ class Post {
         gl_FragColor = vec4(c/16.0, 1.0); }`
     });
     this.comp = new THREE.ShaderMaterial({
-      uniforms: { tex: { value: null }, bloom: { value: null }, strength: { value: 0.35 }, streak: { value: QN() >= 2 ? 0.22 : QN() >= 1 ? 0.12 : 0 }, exposure: { value: 1.0 }, vig: { value: 0.32 }, flash: { value: 0 } }, vertexShader: V, depthTest: false, depthWrite: false,
+      uniforms: { tex: { value: null }, bloom: { value: null }, strength: { value: 0.35 }, streak: { value: 0 }, exposure: { value: 1.0 }, vig: { value: 0.32 }, flash: { value: 0 } }, vertexShader: V, depthTest: false, depthWrite: false,
       fragmentShader: `uniform sampler2D tex, bloom; uniform float strength, streak, exposure, vig, flash; varying vec2 vUv;
       vec3 aces(vec3 x){ x *= 0.6; return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
       void main(){ vec2 q0 = vUv - 0.5; float e2 = dot(q0, q0);
@@ -280,11 +280,11 @@ const Tex = {
   flare() {
     const t = this.canvas(256, 256, (x, w, h) => {
       x.globalCompositeOperation = 'lighter';
-      let g = x.createRadialGradient(128, 128, 0, 128, 128, 128); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.08, 'rgba(255,255,255,0.8)'); g.addColorStop(0.3, 'rgba(255,255,255,0.18)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      let g = x.createRadialGradient(128, 128, 0, 128, 128, 128); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.06, 'rgba(255,255,255,0.6)'); g.addColorStop(0.22, 'rgba(255,255,255,0.08)'); g.addColorStop(1, 'rgba(255,255,255,0)');
       x.fillStyle = g; x.fillRect(0, 0, w, h);
       const ray = (a, len, th, al) => { x.save(); x.translate(128, 128); x.rotate(a); const lg = x.createLinearGradient(-len, 0, len, 0); lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(0.5, `rgba(255,255,255,${al})`); lg.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = lg; x.beginPath(); x.moveTo(-len, 0); x.lineTo(0, -th); x.lineTo(len, 0); x.lineTo(0, th); x.closePath(); x.fill(); x.restore(); };
-      ray(0, 128, 3.5, 0.9);
-      for (let i = 1; i < 6; i++) ray(i * Math.PI / 6 * (i % 2 ? 1 : 1) + 0.2, 70 + (i % 2) * 30, 2, 0.45);
+      ray(0, 128, 2, 0.4);
+      for (let i = 1; i < 6; i++) ray(i * Math.PI / 6 + 0.2, 40 + (i % 2) * 20, 1.2, 0.16);
     });
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;
   },

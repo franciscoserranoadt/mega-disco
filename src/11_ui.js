@@ -211,6 +211,7 @@ const UI = {
       { k: 'quality', n: 'Calidad gráfica', t: 'sel', o: [['baja', 'Baja (más rápido)'], ['media', 'Media'], ['alta', 'Alta'], ['ultra', 'Ultra (máxima)']] },
       { k: 'music', n: 'Volumen música', t: 'range', min: 0, max: 1, step: 0.05 },
       { k: 'sfx', n: 'Volumen efectos', t: 'range', min: 0, max: 1, step: 0.05 },
+      { k: 'flares', n: 'Destellos de los focos (cuando apuntan a la cámara)', t: 'sel', o: [['si', 'Sí, suaves'], ['no', 'No']] },
       { k: 'crowd', n: 'Cantidad de público', t: 'range', min: 0.2, max: 1, step: 0.1 },
       { k: 'vibra', n: 'Vibración', t: 'sel', o: [[true, 'Sí'], [false, 'No']] },
       { k: 'fps', n: 'Mostrar FPS', t: 'sel', o: [[false, 'No'], [true, 'Sí']] }

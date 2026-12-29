@@ -80943,7 +80943,7 @@ const Store = {
 };
 function vibrate(ms) { try { if (Settings.vibra) window.Android && window.Android.vibrate(ms | 0); } catch (e) { } }
 
-const Settings = Object.assign({ quality: 'alta', music: 0.8, sfx: 0.8, vibra: true, fps: false, crowd: 1 }, Store.get('settings', {}));
+const Settings = Object.assign({ quality: 'alta', music: 0.8, sfx: 0.8, vibra: true, fps: false, crowd: 1, flares: 'si' }, Store.get('settings', {}));
 function saveSettings() { Store.set('settings', Settings); }
 const Q = () => Settings.quality; // baja | media | alta | ultra
 const QN = () => ({ baja: 0, media: 1, alta: 2, ultra: 3 })[Settings.quality] || 2;
@@ -81566,7 +81566,7 @@ class Post {
         gl_FragColor = vec4(c/16.0, 1.0); }`
     });
     this.comp = new THREE.ShaderMaterial({
-      uniforms: { tex: { value: null }, bloom: { value: null }, strength: { value: 0.35 }, streak: { value: QN() >= 2 ? 0.22 : QN() >= 1 ? 0.12 : 0 }, exposure: { value: 1.0 }, vig: { value: 0.32 }, flash: { value: 0 } }, vertexShader: V, depthTest: false, depthWrite: false,
+      uniforms: { tex: { value: null }, bloom: { value: null }, strength: { value: 0.35 }, streak: { value: 0 }, exposure: { value: 1.0 }, vig: { value: 0.32 }, flash: { value: 0 } }, vertexShader: V, depthTest: false, depthWrite: false,
       fragmentShader: `uniform sampler2D tex, bloom; uniform float strength, streak, exposure, vig, flash; varying vec2 vUv;
       vec3 aces(vec3 x){ x *= 0.6; return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
       void main(){ vec2 q0 = vUv - 0.5; float e2 = dot(q0, q0);
@@ -81715,11 +81715,11 @@ const Tex = {
   flare() {
     const t = this.canvas(256, 256, (x, w, h) => {
       x.globalCompositeOperation = 'lighter';
-      let g = x.createRadialGradient(128, 128, 0, 128, 128, 128); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.08, 'rgba(255,255,255,0.8)'); g.addColorStop(0.3, 'rgba(255,255,255,0.18)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      let g = x.createRadialGradient(128, 128, 0, 128, 128, 128); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.06, 'rgba(255,255,255,0.6)'); g.addColorStop(0.22, 'rgba(255,255,255,0.08)'); g.addColorStop(1, 'rgba(255,255,255,0)');
       x.fillStyle = g; x.fillRect(0, 0, w, h);
       const ray = (a, len, th, al) => { x.save(); x.translate(128, 128); x.rotate(a); const lg = x.createLinearGradient(-len, 0, len, 0); lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(0.5, `rgba(255,255,255,${al})`); lg.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = lg; x.beginPath(); x.moveTo(-len, 0); x.lineTo(0, -th); x.lineTo(len, 0); x.lineTo(0, th); x.closePath(); x.fill(); x.restore(); };
-      ray(0, 128, 3.5, 0.9);
-      for (let i = 1; i < 6; i++) ray(i * Math.PI / 6 * (i % 2 ? 1 : 1) + 0.2, 70 + (i % 2) * 30, 2, 0.45);
+      ray(0, 128, 2, 0.4);
+      for (let i = 1; i < 6; i++) ray(i * Math.PI / 6 + 0.2, 40 + (i % 2) * 20, 1.2, 0.16);
     });
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;
   },
@@ -82056,21 +82056,22 @@ class Beam {
       this.spot = new THREE.Mesh(SPOT_GEO, this.spotMat); this.spot.renderOrder = 4; FX.root.add(this.spot);
     }
     // destello de lente cuando el haz apunta a la cámara
-    if (opt.flare !== false && QN() >= 1) { this.fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: Tex.get('flare'), color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); this.fl.renderOrder = 6; this.fl.visible = false; FX.root.add(this.fl); }
+    if (opt.flare !== false && QN() >= 1) { this.fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: Tex.get('flare'), color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); this.fl.renderOrder = 6; this.fl.visible = false; this.fl.layers.set(3); World.camera.layers.enable(3); FX.root.add(this.fl); }   // capa 3: no sale en el reflejo del suelo
     this.floorY = 0;
   }
   // origen y dirección en el mundo; box: límites {x0,x1,z0,z1,h} o null
   set(o, dir, color, inten, haze, box, floorY) {
     const m = this.mesh;
     if (inten <= 0.002) { m.visible = false; if (this.spot) this.spot.visible = false; if (this.fl) this.fl.visible = false; return; }
-    if (this.fl) {
+    if (this.fl && Settings.flares === 'no') this.fl.visible = false;
+    else if (this.fl) {
       const cp = World.camera.position; _bv.copy(cp).sub(o); const dc = _bv.length(); _bv.multiplyScalar(1 / (dc || 1));
-      const cosA = dir.dot(_bv), lim = Math.cos(Math.min(0.5, Math.atan(this.spread) * 1.6 + 0.06));
+      const cosA = dir.dot(_bv), lim = Math.cos(Math.min(0.3, Math.atan(this.spread) * 1.1 + 0.025));
       if (cosA > lim && dc > 1) {
-        const f = Math.pow((cosA - lim) / (1 - lim), 2), k = f * Math.min(2, inten) * (0.6 + 0.4 * Math.min(1.5, haze));
+        const f = Math.pow((cosA - lim) / (1 - lim), 3), k = Math.min(0.9, f * Math.min(1.2, inten) * (0.5 + 0.3 * Math.min(1.5, haze)));
         this.fl.visible = k > 0.02; this.fl.position.copy(o).addScaledVector(_bv, 0.35);
-        const sc = dc * (0.05 + 0.1 * f) * (0.6 + this.spread * 8); this.fl.scale.set(sc, sc, 1);
-        this.fl.material.color.copy(color).lerp(_WH, 0.35 * f).multiplyScalar(k * 1.6);
+        const sc = Math.min(dc * (0.012 + 0.03 * f), 1.2 + 2.5 * f); this.fl.scale.set(sc, sc, 1);
+        this.fl.material.color.copy(color).lerp(_WH, 0.12 * f).multiplyScalar(k * 0.75);
       } else this.fl.visible = false;
     }
     m.visible = true;
@@ -86235,7 +86236,7 @@ const Show = {
     if (World.post) {
       const S = heard ? this.states.get(heard.id) : null;
       const f = (S ? S.strobe * 0.08 + S.blind * 0.06 : 0) + Fireworks.flash * 0.15;
-      World.post.comp.uniforms.flash.value = Math.min(0.2, f);
+      World.post.comp.uniforms.flash.value = Math.min(0.2, f); World.post.comp.uniforms.streak.value = Settings.flares === 'no' ? 0 : QN() >= 2 ? 0.07 : 0.035;
     }
     for (const k in this.manual) if (!this.held[k]) this.manual[k] = false;
   }
@@ -86454,6 +86455,7 @@ const UI = {
       { k: 'quality', n: 'Calidad gráfica', t: 'sel', o: [['baja', 'Baja (más rápido)'], ['media', 'Media'], ['alta', 'Alta'], ['ultra', 'Ultra (máxima)']] },
       { k: 'music', n: 'Volumen música', t: 'range', min: 0, max: 1, step: 0.05 },
       { k: 'sfx', n: 'Volumen efectos', t: 'range', min: 0, max: 1, step: 0.05 },
+      { k: 'flares', n: 'Destellos de los focos (cuando apuntan a la cámara)', t: 'sel', o: [['si', 'Sí, suaves'], ['no', 'No']] },
       { k: 'crowd', n: 'Cantidad de público', t: 'range', min: 0.2, max: 1, step: 0.1 },
       { k: 'vibra', n: 'Vibración', t: 'sel', o: [[true, 'Sí'], [false, 'No']] },
       { k: 'fps', n: 'Mostrar FPS', t: 'sel', o: [[false, 'No'], [true, 'Sí']] }

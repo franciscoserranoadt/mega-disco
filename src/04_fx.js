@@ -61,21 +61,22 @@ class Beam {
       this.spot = new THREE.Mesh(SPOT_GEO, this.spotMat); this.spot.renderOrder = 4; FX.root.add(this.spot);
     }
     // destello de lente cuando el haz apunta a la cámara
-    if (opt.flare !== false && QN() >= 1) { this.fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: Tex.get('flare'), color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); this.fl.renderOrder = 6; this.fl.visible = false; FX.root.add(this.fl); }
+    if (opt.flare !== false && QN() >= 1) { this.fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: Tex.get('flare'), color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); this.fl.renderOrder = 6; this.fl.visible = false; this.fl.layers.set(3); World.camera.layers.enable(3); FX.root.add(this.fl); }   // capa 3: no sale en el reflejo del suelo
     this.floorY = 0;
   }
   // origen y dirección en el mundo; box: límites {x0,x1,z0,z1,h} o null
   set(o, dir, color, inten, haze, box, floorY) {
     const m = this.mesh;
     if (inten <= 0.002) { m.visible = false; if (this.spot) this.spot.visible = false; if (this.fl) this.fl.visible = false; return; }
-    if (this.fl) {
+    if (this.fl && Settings.flares === 'no') this.fl.visible = false;
+    else if (this.fl) {
       const cp = World.camera.position; _bv.copy(cp).sub(o); const dc = _bv.length(); _bv.multiplyScalar(1 / (dc || 1));
-      const cosA = dir.dot(_bv), lim = Math.cos(Math.min(0.5, Math.atan(this.spread) * 1.6 + 0.06));
+      const cosA = dir.dot(_bv), lim = Math.cos(Math.min(0.3, Math.atan(this.spread) * 1.1 + 0.025));
       if (cosA > lim && dc > 1) {
-        const f = Math.pow((cosA - lim) / (1 - lim), 2), k = f * Math.min(2, inten) * (0.6 + 0.4 * Math.min(1.5, haze));
+        const f = Math.pow((cosA - lim) / (1 - lim), 3), k = Math.min(0.9, f * Math.min(1.2, inten) * (0.5 + 0.3 * Math.min(1.5, haze)));
         this.fl.visible = k > 0.02; this.fl.position.copy(o).addScaledVector(_bv, 0.35);
-        const sc = dc * (0.05 + 0.1 * f) * (0.6 + this.spread * 8); this.fl.scale.set(sc, sc, 1);
-        this.fl.material.color.copy(color).lerp(_WH, 0.35 * f).multiplyScalar(k * 1.6);
+        const sc = Math.min(dc * (0.012 + 0.03 * f), 1.2 + 2.5 * f); this.fl.scale.set(sc, sc, 1);
+        this.fl.material.color.copy(color).lerp(_WH, 0.12 * f).multiplyScalar(k * 0.75);
       } else this.fl.visible = false;
     }
     m.visible = true;
