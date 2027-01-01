@@ -300,8 +300,52 @@ const Club = {
     const P = W(lx, lz), C = W(cx, 0);
     return { q, tx: vert ? 0 : cx, tlado: lado, tpata: pata, x: P[0], z: P[1], cx: C[0], cz: C[1], y, rot: r, torre, vert, side: lado === 'abajo' || lado === 'arriba' ? lado : 'lat' };
   },
+  // elegir el truss con el rayo del dedo (en 3D): sirve para columnas colgadas del techo y barras altas,
+  // donde el punto del suelo bajo el dedo queda lejos de lo que se ve en pantalla
+  trussNearRay(ray, mode) {
+    const o = ray.o, d = ray.d, _v = new V3(), _r = new V3();
+    let best = null, bs = 1;
+    const thrAt = (P) => Math.max(0.9, 0.05 * o.distanceTo(P));
+    const onRay = (P) => { _v.copy(P).sub(o); const t = Math.max(0, _v.dot(d)); return _r.copy(o).addScaledVector(d, t); };
+    // columna vertical en (x,z) de y0 a y1: punto más cercano entre el rayo y el segmento
+    const vertical = (x, z, y0, y1) => {
+      const wx = o.x - x, wy = o.y, wz = o.z - z, b = d.y, dd = d.x * wx + d.y * wy + d.z * wz, den = Math.max(1e-6, 1 - b * b);
+      let sy = clamp((wy - b * dd) / den, y0, y1); const t = Math.max(0, sy * b - dd);
+      const R = new V3(o.x + d.x * t, o.y + d.y * t, o.z + d.z * t); sy = clamp(R.y, y0, y1);
+      const P = new V3(x, sy, z); return { P, R, dist: R.distanceTo(P) };
+    };
+    for (const q of this.data.items) { if (q.type !== 'truss' || !this.items.has(q.id)) continue;
+      const T = this.trussGeo(q); if (!T) continue; const G = T.G, base = T.o.base, L = G.L, rr = q.rot || 0, c = Math.cos(rr), sn = Math.sin(rr);
+      const Wp = (lx, ly, lz) => new V3(q.x + lx * c + lz * sn, base + ly, q.z - lx * sn + lz * c);
+      const sideOf = (dx, dz) => Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 'der' : 'izq') : (dz < 0 ? 'detras' : 'delante');
+      const tryVert = (lx, y0, y1, pata) => {
+        const C = Wp(lx, 0, 0), v = vertical(C.x, C.z, base + y0 + 0.6, base + y1 - 0.4), sc = v.dist / thrAt(v.P);
+        if (sc < bs) { bs = sc; const [rx, rz] = this.toLocal(q, v.R.x, v.R.z); best = this.trussInfo(q, { tpata: pata, tlado: sideOf(rx - lx, rz), th: mode.th != null ? mode.th : Math.round(v.P.y * 4) / 4 }); }
+      };
+      if (G.kind === 'torre') { tryVert(0, G.y0, G.y1, ''); continue; }
+      if (G.kind === 'portico') {
+        if (mode.pata) { tryVert(-L / 2, 0, G.H, 'izq'); tryVert(L / 2, 0, G.H, 'der'); continue; }
+        for (let lx = -L / 2 + 0.3; lx <= L / 2 - 0.3 + 1e-6; lx += 0.25) {
+          const P = Wp(lx, G.H, 0), R = onRay(P), sc = R.distanceTo(P) / thrAt(P);
+          if (sc < bs) { bs = sc; const [, rz] = this.toLocal(q, R.x, R.z), dz = rz, up = R.y > P.y + 0.25;
+            const lado = mode.top || up ? 'arriba' : dz > 0.3 ? 'delante' : dz < -0.3 ? 'detras' : (mode.lado && !['izq', 'der'].includes(mode.lado) ? mode.lado : 'abajo');
+            best = this.trussInfo(q, { tx: Math.round(lx * 4) / 4, tlado: lado }); }
+        }
+        continue;
+      }
+      const N = Math.max(24, Math.round(G.total / 0.25));
+      for (let i = 0; i <= N; i++) {
+        const A = G.at(i / N), P = Wp(A.p.x, A.p.y, A.p.z), R = onRay(P), sc = R.distanceTo(P) / thrAt(P);
+        if (sc < bs) { bs = sc; const ts = G.closed ? i / N : Math.round((i / N) * L * 4) / (L * 4), B = G.at(ts), [rx, rz] = this.toLocal(q, R.x, R.z), dr = (rx - B.p.x) * B.r.x + (rz - B.p.z) * B.r.z;
+          const lado = mode.top ? 'arriba' : dr > 0.3 ? 'delante' : dr < -0.3 ? 'detras' : (mode.lado && !['izq', 'der'].includes(mode.lado) ? mode.lado : 'abajo');
+          best = this.trussInfo(q, { ts, tlado: lado }); }
+      }
+    }
+    return best;
+  },
   trussNear(x, z, maxD = 1.2, mode) {
     let best = null, bd = maxD; mode = mode || {};
+    if (mode.ray) { const r = this.trussNearRay(mode.ray, mode); if (r) return r; }
     for (const q of this.data.items) { if (q.type !== 'truss' || !this.items.has(q.id)) continue;
       const T = this.trussGeo(q); if (!T) continue; const G = T.G;
       const [lx, lz] = this.toLocal(q, x, z), L = G.L;
